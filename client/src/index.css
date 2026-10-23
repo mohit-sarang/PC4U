@@ -101,3 +101,40 @@
     transition-duration: 0.08s;
   }
 }
+
+/* Print styles for physical/PDF document exports */
+@media print {
+  @page {
+    margin: 1cm;
+    size: auto;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  header,
+  nav,
+  footer,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  #printable-receipt {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 794px !important;
+    max-width: 794px !important;
+    min-height: 842px !important;
+    margin: 0 auto !important;
+    padding: 2rem !important;
+    border: 1px solid black !important;
+    box-shadow: none !important;
+    background: white !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+}

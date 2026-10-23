@@ -19,10 +19,10 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
   };
 
   return (
-    <div className={`w-full flex flex-col items-center overflow-x-hidden relative bg-white text-black ${isPDP ? 'h-screen overflow-hidden' : isCart ? 'min-h-screen pb-12' : 'min-h-screen pb-32'}`}>
+    <div className={`w-full flex flex-col items-center overflow-x-hidden relative bg-white text-black print:overflow-visible print:p-0 print:m-0 ${isPDP ? 'h-screen overflow-hidden' : isCart ? 'min-h-screen pb-12' : 'min-h-screen pb-32'}`}>
 
       {/* Header */}
-      <header className="w-full px-8 py-4 flex justify-between items-center border-b border-black sticky top-0 bg-white z-20">
+      <header className="w-full px-8 py-4 flex justify-between items-center border-b border-black sticky top-0 bg-white z-20 print:hidden">
         <div className="w-1/4 flex justify-start">
           <Link to="/" className="text-2xl md:text-3xl font-black tracking-tighter hover:opacity-60 transition-opacity uppercase">
             PC4U.
@@ -50,8 +50,8 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
             </div>
           </div>
 
-          <button 
-            onClick={() => navigate('/cart')} 
+          <button
+            onClick={() => navigate('/cart')}
             className="text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase cursor-pointer"
           >
             CART [{Object.keys(build).length}]
@@ -71,23 +71,23 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
             </div>
             <div className="w-1/2 flex justify-center">
               {progress === 100 ? (
-                <button 
+                <button
                   onClick={handleProceedToCart}
-                  className="h-12 w-full max-w-xl border-2 border-black bg-black text-white text-xs font-black uppercase tracking-[0.2em] hover:bg-white hover:text-black transition-colors duration-200 cursor-pointer"
+                  className="h-12 w-full max-w-xl border border-black bg-black text-white text-xs font-light uppercase tracking-[0.2em] hover:bg-white hover:text-black transition-colors duration-200 cursor-pointer"
                 >
-                  PROCEED TO CART
+                  COMPLETE BUILD
                 </button>
               ) : (
-                <div className="relative h-12 w-full max-w-xl border-2 border-black bg-white flex items-center justify-center overflow-hidden">
+                <div className="relative h-12 w-full max-w-xl border border-black bg-white flex items-center justify-center overflow-hidden">
                   {/* The Black Fill */}
-                  <div 
-                    className="absolute top-0 left-0 h-full bg-black transition-all duration-500 ease-out" 
-                    style={{ width: `${progress}%` }} 
+                  <div
+                    className="absolute top-0 left-0 h-full bg-black transition-all duration-500 ease-out"
+                    style={{ width: `${progress}%` }}
                   />
-                  
+
                   {/* The Blended Text */}
-                  <span className="relative z-10 text-white mix-blend-difference text-xs font-black uppercase tracking-[0.2em] pointer-events-none">
-                    PROGRESS {progress}%
+                  <span className="relative z-10 text-white mix-blend-difference text-xs font-light uppercase tracking-[0.2em] pointer-events-none">
+                    {progress === 0 ? "SELECT COMPONENTS TO BEGIN" : `PROGRESS ${progress}%`}
                   </span>
                 </div>
               )}

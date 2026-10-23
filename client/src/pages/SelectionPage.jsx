@@ -196,10 +196,10 @@ export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen 
 
               {/* 3. Typography Alignment (Bottom Row without internal dividing line) */}
               <div className="flex justify-between items-end mt-4 w-full">
-                <span className="text-sm font-black uppercase tracking-tight max-w-[60%]" title={item.name}>
+                <span className="text-sm font-normal uppercase tracking-tight max-w-[60%]" title={item.name}>
                   {item.name}
                 </span>
-                <span className="text-lg font-black shrink-0">
+                <span className="text-sm font-normal shrink-0">
                   ₹{item.price.toLocaleString('en-IN')}
                 </span>
               </div>

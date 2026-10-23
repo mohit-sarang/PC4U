@@ -45,115 +45,114 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
     publishBuild(payload);
   };
 
+  const buildId = React.useMemo(() => Math.random().toString(36).substring(2, 10).toUpperCase(), []);
+
   return (
-    <main className="w-full max-w-4xl mx-auto flex-grow px-6 mt-12 mb-20">
-      
-      {/* 2. REPOSITIONED TOP-LEFT EDIT LINK */}
-      <button 
+    <main className="w-full max-w-2xl mx-auto px-6 pt-8 md:pt-12 pb-16 flex flex-col print:w-full print:max-w-none print:p-0 print:m-0">
+
+      {/* 1. EDIT BUILD BUTTON (SQUARE BORDER & HOVER INVERSION) */}
+      <button
         onClick={() => navigate('/')}
-        className="text-sm font-bold text-gray-500 hover:text-black transition-colors mb-4 inline-block cursor-pointer uppercase tracking-widest print:hidden"
+        className="border border-gray-300 bg-white text-black px-4 py-2 text-xs font-bold uppercase tracking-[0.15em] font-sans inline-block cursor-pointer hover:bg-black hover:text-white hover:border-black transition-colors mb-6 self-start print:hidden"
       >
-        &lt; EDIT BUILD
+        ← EDIT BUILD
       </button>
 
-      {/* PRINT-FRIENDLY MANIFEST CONTAINER */}
-      <div className="border border-black bg-white text-black p-8 md:p-12 print:border-none print:p-0">
-        
-        {/* MANIFEST HEADER */}
-        <div className="border-b-4 border-black pb-6 mb-8 flex justify-between items-end">
+      {/* PRINT-FRIENDLY MANIFEST CONTAINER (PHYSICAL A4 ASPECT RATIO) */}
+      <div
+        id="printable-receipt"
+        className="w-full max-w-2xl min-h-[842px] border border-black p-8 flex flex-col bg-white print:w-[794px] print:max-w-[794px] print:min-h-[842px] print:p-8 print:flex print:flex-col print:border print:border-black print:bg-white print:mx-auto"
+      >
+
+        {/* ELEMENT 1: TOP HEADER (CAP-HEIGHT ALIGNMENT, STRICT DOM ORDER) */}
+        <div className="flex justify-between items-start print:flex print:justify-between print:items-start">
+          <h1 className="text-5xl font-black uppercase tracking-tighter leading-none mt-0">
+            PC4U.
+          </h1>
+          <div className="text-right flex flex-col font-mono text-xs font-bold text-black uppercase tracking-widest leading-tight mt-1 print:text-right print:flex print:flex-col">
+            <span>ID: {buildId}</span>
+            <span>BUILDER: MOHIT</span>
+            <span>DATE: {date}</span>
+          </div>
+        </div>
+
+        {/* ELEMENT 2: CENTERED BUILD SUMMARY */}
+        <div className="border-y-2 border-black py-3 my-6 text-center text-sm font-black uppercase tracking-[0.1em] text-black font-sans print:my-6 print:border-y-2">
+          BUILD SUMMARY
+        </div>
+
+        {/* ELEMENT 3: THE COMPONENT TABLE */}
+        <div className="w-full">
+          {/* TABLE HEADER (SOLID 1PX SEPARATOR) */}
+          <div className="grid grid-cols-[1fr_2fr_1fr] print:grid print:grid-cols-[1fr_2fr_1fr] border-b border-gray-400 pb-2 mb-2 text-xs font-bold text-black uppercase tracking-wider font-sans">
+            <span className="text-left">CATEGORY</span>
+            <span className="text-left">ITEM</span>
+            <span className="text-right">PRICE</span>
+          </div>
+
+          {/* TABLE ROWS (DOTTED LINES) */}
           <div>
-            <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-2">
-              PC4U_MANIFEST
-            </h1>
-            <p className="text-sm font-bold tracking-widest uppercase">
-              System Configuration Receipt
-            </p>
-          </div>
-          <div className="text-right flex flex-col font-mono text-xs font-bold uppercase tracking-widest">
-            <span>Auth: Mohit</span>
-            <span>Date: {date}</span>
-            <span>ID: {Math.random().toString(36).substring(2, 10).toUpperCase()}</span>
+            {BUILD_SLOTS.map((slot) => {
+              const item = build[slot.id];
+              if (!item) return null; // Skip empty slots
+
+              return (
+                <div key={slot.id} className="grid grid-cols-[1fr_2fr_1fr] print:grid print:grid-cols-[1fr_2fr_1fr] border-b border-dotted border-gray-400 py-3 items-center">
+                  <div className="text-xs font-bold text-gray-500 uppercase tracking-wider font-sans">
+                    {slot.name}
+                  </div>
+                  <div className="truncate pr-2">
+                    <span className="text-sm font-black text-black uppercase font-sans">{item.brand}</span>{' '}
+                    <span className="text-sm font-medium text-gray-500 uppercase font-sans">{item.name}</span>
+                  </div>
+                  <div className="text-right text-sm font-bold text-black tabular-nums font-sans">
+                    ₹{item.price.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* COMPONENT LISTING */}
-        <div className="mb-12 border-t-2 border-black">
-          <div className="flex justify-between py-2 border-b-2 border-black font-bold text-xs tracking-widest uppercase bg-gray-100 px-2 print:bg-transparent">
-            <span>Hardware Slot</span>
-            <span>Specification</span>
-            <span>Cost</span>
-          </div>
+        {/* ELEMENT 4: FLEX SPACER (Forces totals to bottom of A4 document) */}
+        <div className="flex-1 print:flex-1"></div>
 
-          {BUILD_SLOTS.map((slot) => {
-            const item = build[slot.id];
-            if (!item) return null; // Skip empty slots
-
-            return (
-              <div key={slot.id} className="flex flex-col md:flex-row justify-between py-4 border-b border-gray-300 border-dashed px-2 gap-2">
-                <div className="w-48 font-bold uppercase tracking-widest text-sm shrink-0">
-                  {slot.name}
-                </div>
-                <div className="flex-grow flex flex-col">
-                  <span className="font-bold text-lg leading-none uppercase">{item.brand}</span>
-                  <span className="text-sm uppercase text-gray-700 font-bold">{item.name}</span>
-                </div>
-                <div className="font-mono font-bold text-lg shrink-0 mt-2 md:mt-0 md:text-right">
-                  ₹{item.price.toLocaleString('en-IN')}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* SYSTEM TOTALS */}
-        <div className="flex flex-col md:flex-row justify-end items-end md:items-start gap-12 font-mono">
-          
-          <div className="flex flex-col items-end">
-            <span className="text-xs font-bold tracking-widest uppercase text-gray-500 mb-1">
-              Estimated Power Draw
-            </span>
-            <span className="text-2xl font-bold border border-black px-4 py-2">
-              {totalWattage} W
-            </span>
-          </div>
-
-          <div className="flex flex-col items-end">
-            <span className="text-xs font-bold tracking-widest uppercase text-gray-500 mb-1">
-              Total Capital Required
-            </span>
-            <span className="text-4xl font-black bg-black text-white px-6 py-3 tracking-tighter">
-              ₹{totalPrice.toLocaleString('en-IN')}
-            </span>
-          </div>
-
+        {/* ELEMENT 5: THE TOTALS BLOCK (SOLID BLACK DIVIDER AT DOCUMENT BOTTOM) */}
+        <div className="border-t-2 border-black pt-4 flex justify-between items-baseline print:flex print:justify-between print:items-baseline">
+          <span className="text-xs font-bold text-gray-500 uppercase tracking-wider font-sans">
+            EST. WATTAGE: {totalWattage} W
+          </span>
+          <span className="text-2xl font-extrabold text-black tabular-nums tracking-tight font-sans">
+            TOTAL: ₹{totalPrice.toLocaleString('en-IN')}
+          </span>
         </div>
 
       </div>
 
-      {/* 5. BOTTOM ACTION FOOTER (Hidden during printing) */}
-      <div className="flex justify-between items-center w-full mt-8 pt-4 border-t-2 border-black print:hidden">
-        {/* Left Side: Ghost Export Button */}
-        <button 
-          onClick={handlePrint}
-          className="bg-white text-black border-2 border-black hover:bg-gray-100 font-bold text-sm uppercase tracking-wider px-6 py-3 cursor-pointer transition-colors"
+      {/* 5. ACTION BUTTONS GRID SYSTEM (MATCHING MAX-W-2XL WIDTH) */}
+      <div className="w-full mt-6 print:hidden">
+        {/* Top Row: Full-width Checkout Block */}
+        <button
+          onClick={() => navigate('/checkout')}
+          className="w-full py-4 bg-black text-white font-black text-lg uppercase tracking-widest border-2 border-black hover:bg-white hover:text-black transition-colors cursor-pointer"
         >
-          EXPORT PDF
+          PROCEED TO CHECKOUT
         </button>
 
-        {/* Right Side: Publish to Pre-Builts & Proceed to Checkout */}
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={handlePublish}
-            className="bg-white text-black font-black uppercase tracking-widest border-2 border-black hover:bg-black hover:text-white transition-colors px-6 py-3 cursor-pointer text-sm md:text-base"
+        {/* Bottom Row: Ghost Buttons Grid */}
+        <div className="grid grid-cols-2 gap-4 mt-4">
+          <button
+            onClick={handlePrint}
+            className="w-full py-3 bg-white text-black text-xs font-black uppercase tracking-widest border-2 border-black hover:bg-black hover:text-white transition-colors cursor-pointer"
           >
-            PUBLISH TO PRE-BUILTS
+            EXPORT PDF
           </button>
 
-          <button 
-            onClick={() => navigate('/checkout')}
-            className="bg-black text-white font-black text-lg px-8 py-4 border-2 border-black hover:bg-white hover:text-black transition-colors uppercase tracking-wider cursor-pointer"
+          <button
+            onClick={handlePublish}
+            className="w-full py-3 bg-white text-black text-xs font-black uppercase tracking-widest border-2 border-black hover:bg-black hover:text-white transition-colors cursor-pointer"
           >
-            PROCEED TO CHECKOUT
+            PUBLISH TO PRE-BUILTS
           </button>
         </div>
       </div>
