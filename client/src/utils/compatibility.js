@@ -213,22 +213,12 @@ export function analyzeBuildBalance(rawBuild = {}) {
 
   const clampedScore = Math.max(0, Math.min(100, score));
 
-  let tier = '1440P PERFORMANCE RIG';
-  if (!gpu) {
-    tier = 'WORKSTATION / INTEGRATED';
-  } else if (totalPrice < 80000) {
-    tier = '1080P ENTRY RIG';
-  } else if (totalPrice > 160000) {
-    tier = '4K ENTHUSIAST / STUDIO RIG';
-  }
-
   if (compat.errorCount === 0 && compat.warningCount === 0 && clampedScore >= 85) {
     verdicts.unshift('Component tiers and budget allocation are well balanced.');
   }
 
   return {
     score: clampedScore,
-    tier,
     verdicts,
     recommendations: [],
   };

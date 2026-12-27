@@ -164,12 +164,13 @@ function buildLocalFallbackAudit(build = {}, compatibility = {}, balance = {}) {
   const estW = compatibility.estimatedWattage || 0;
   const psuW = psu?.specs?.psuWattage || 0;
   const aiScore = typeof balance.score === 'number' ? balance.score : 75;
-  const targetTier = balance.tier || '1440P PERFORMANCE RIG';
 
   const headline =
     errorCount > 0
       ? `${errorCount} compatibility ${errorCount === 1 ? 'issue' : 'issues'} to resolve before ordering`
-      : `Balanced ₹${totalPrice.toLocaleString('en-IN')} configuration`;
+      : aiScore >= 85
+        ? `Well-balanced ₹${totalPrice.toLocaleString('en-IN')} configuration`
+        : `₹${totalPrice.toLocaleString('en-IN')} build with optimization opportunities`;
 
   const bottleneckParts = [];
   if (cpu && gpu) {
@@ -187,7 +188,7 @@ function buildLocalFallbackAudit(build = {}, compatibility = {}, balance = {}) {
   }
 
   const gamingOutlook = gpu
-    ? `${gpu.name} (${gpu.specs?.vram || gpu.vram || 'dedicated VRAM'}) fits ${targetTier.toLowerCase()} gaming well.`
+    ? `${gpu.name} (${gpu.specs?.vram || gpu.vram || 'dedicated VRAM'}) handles modern gaming well at this budget.`
     : 'No dedicated GPU selected; best suited for desktop tasks if the CPU includes integrated graphics.';
 
   const productivityOutlook = [
@@ -222,7 +223,7 @@ function buildLocalFallbackAudit(build = {}, compatibility = {}, balance = {}) {
   return {
     headline,
     aiScore,
-    targetTier,
+    targetTier: '',
     bottleneckAnalysis: bottleneckParts.join(' '),
     gamingOutlook,
     productivityOutlook,
@@ -281,6 +282,7 @@ router.post('/audit', async (req, res) => {
 
     const prompt = [
       'Write like a calm, direct hardware engineer talking to a friend. Use plain, concise sentence case (never ALL-CAPS headlines). Avoid dramatic buzzwords like "abysmal", "thrashing", "married to", "massive", or "core silicon". Keep each section to 1–2 short, practical sentences.',
+      'The headline must accurately match the actual bottleneck and balance state—never call a build "balanced" if there is a CPU/GPU bottleneck, overspend, or compatibility issue. Keep the headline under 12 words in plain sentence case.',
       'Audit this custom PC configuration using Indian INR pricing and return strict JSON matching the schema.',
       `Total Build Price: ₹${totalPrice.toLocaleString('en-IN')}`,
       `Estimated System Draw: ${compatibility.estimatedWattage || 0}W`,
@@ -293,7 +295,7 @@ router.post('/audit', async (req, res) => {
         ? compatibility.issues.map((i) => `- [${i.severity?.toUpperCase()}] ${i.message}`).join('\n')
         : '- None',
       '',
-      `Deterministic Balance Score: ${balance.score ?? 'N/A'}/100 | Tier: ${balance.tier || 'N/A'}`,
+      `Deterministic Balance Score: ${balance.score ?? 'N/A'}/100`,
       Array.isArray(balance.verdicts) && balance.verdicts.length > 0
         ? balance.verdicts.map((v) => `- ${v}`).join('\n')
         : '',

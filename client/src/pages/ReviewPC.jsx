@@ -283,339 +283,357 @@ export default function ReviewPC({ build = {} }) {
 
   return (
     <main className="w-full max-w-5xl mx-auto px-6 pt-10 pb-16 bg-white text-black">
-      {/* HEADER */}
-      <header className="flex flex-wrap justify-between items-end gap-4 pb-6 border-b border-black">
-        <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight leading-none text-black">
-          REVIEW PC
-        </h1>
+      {/* PAGE HEADER (2 LINES LEFT, 2 LINES RIGHT) */}
+      <header className="flex flex-wrap justify-between items-end gap-4 pb-5 mb-6 border-b border-black">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight leading-none text-black">
+            REVIEW PC
+          </h1>
+          <span className="font-mono text-xs font-bold uppercase tracking-wider text-gray-500 tabular-nums">
+            {filledCount} / 8 PARTS SELECTED
+          </span>
+        </div>
 
-        <div className="flex flex-col items-end text-right">
-          <span className="text-3xl font-black tabular-nums leading-none text-black">
+        <div className="flex flex-col items-end gap-1.5 text-right">
+          <span className="text-3xl md:text-4xl font-black tabular-nums leading-none tracking-tight text-black">
             ₹{totalPrice.toLocaleString('en-IN')}
           </span>
-          <span className="font-mono text-xs text-gray-500 uppercase tracking-wider mt-1.5 tabular-nums">
+          <span className="font-mono text-xs font-bold uppercase tracking-wider text-gray-500 tabular-nums">
             EST. WATTAGE: {compat.estimatedWattage} W
           </span>
         </div>
       </header>
 
-      {/* CLEAN 3-COLUMN SUMMARY STRIP */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 border-b border-gray-200 py-6 gap-6 items-start">
-        <div>
-          <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400">
-            COMPATIBILITY
-          </span>
-          <span className="block text-xl font-black text-black mt-1 tabular-nums">
-            {compat.errorCount === 0
-              ? 'Pass'
-              : `${compat.errorCount} ${compat.errorCount === 1 ? 'Issue' : 'Issues'}`}
-          </span>
-          <span className="block text-xs text-gray-500 mt-0.5">
-            {compat.errorCount === 0 ? 'All checks cleared' : 'Action needed'}
-          </span>
-        </div>
-
-        <div>
-          <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400">
-            PARTS
-          </span>
-          <span className="block text-xl font-black text-black mt-1 tabular-nums">
-            {filledCount} / 8
-          </span>
-          <span className="block text-xs text-gray-500 mt-0.5 tabular-nums">
-            Balance score: {balance.score}/100
-          </span>
-        </div>
-
-        <div>
-          <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400">
-            POWER
-          </span>
-          <span className="block text-xl font-black text-black mt-1 tabular-nums">
-            {compat.estimatedWattage} W
-          </span>
-          <span className="block text-xs text-gray-500 mt-0.5 tabular-nums">
-            {psuWattage ? `${psuWattage} W PSU` : 'No PSU selected'}
-          </span>
-        </div>
-      </section>
-
-      {/* SECTION 1: COMPATIBILITY */}
-      <section className="pt-8">
-        <h2 className="text-base font-black uppercase tracking-[0 em] mb-4 text-black">
-          COMPATIBILITY
-        </h2>
-
-        <div className="divide-y divide-gray-200">
-          {checklist.map((row) => {
-            const marker = STATUS_SYMBOL[row.status];
-            return (
-              <div
-                key={row.title}
-                className="flex items-center justify-between gap-6 py-4"
-              >
-                <div className="flex flex-col min-w-0">
-                  <span className="text-sm font-bold text-black">
-                    {row.title}
-                  </span>
-                  <p className="text-sm text-gray-500 leading-relaxed mt-0.5">
-                    {row.detail}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-4 shrink-0">
-                  {row.status !== 'pass' && (
-                    <button
-                      onClick={() => navigate('/')}
-                      className="bg-white text-black border border-black px-3 py-1 text-xs font-bold uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
-                    >
-                      FIX
-                    </button>
-                  )}
-                  <span
-                    className={`w-6 flex items-center justify-center text-base font-bold ${row.status === 'pending' ? 'text-gray-400' : 'text-black'
-                      }`}
-                  >
-                    {marker.char}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 2: BALANCE */}
-      <section className="border-t border-black pt-8 mt-10">
-        <div className="flex justify-between items-baseline mb-4 gap-4">
-          <h2 className="text-base font-black uppercase tracking-[0em] text-black">
-            BALANCE
-          </h2>
-          <span className="text-xs font-medium uppercase tracking-wider text-gray-500">
-            {balance.tier}
-          </span>
-        </div>
-
-        <div className="mb-5">
-          <div className="h-1.5 w-full bg-gray-200 mb-2">
-            <div
-              className="bg-black h-full transition-all duration-300"
-              style={{ width: `${balance.score}%` }}
-            />
+      {/* UNIFORM MODULAR STACK */}
+      <div className="space-y-6">
+        {/* MODULE 1: SUMMARY STRIP */}
+        <section className="border border-black bg-white grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-black">
+          <div className="px-6 py-5 flex flex-col justify-between">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
+              COMPATIBILITY
+            </span>
+            <span className="text-2xl font-black text-black mt-1.5 tabular-nums">
+              {compat.errorCount === 0
+                ? 'Pass'
+                : `${compat.errorCount} ${compat.errorCount === 1 ? 'Issue' : 'Issues'}`}
+            </span>
+            <span className="text-xs text-gray-500 mt-1">
+              {compat.errorCount === 0 ? 'All checks cleared' : 'Action needed'}
+            </span>
           </div>
-          <span className="text-xs text-gray-500 tabular-nums">
-            {balance.score} / 100
-          </span>
-        </div>
 
-        {balance.verdicts.length > 0 && (
-          <ul className="space-y-2 text-sm text-gray-700 leading-relaxed">
-            {balance.verdicts.map((line, idx) => (
-              <li key={idx} className="flex items-start gap-2.5">
-                <span className="text-gray-400 shrink-0">•</span>
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <div className="px-6 py-5 flex flex-col justify-between">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
+              BALANCE SCORE
+            </span>
+            <span className="text-2xl font-black tabular-nums text-black mt-1.5">
+              {balance.score} / 100
+            </span>
+            <span className="text-xs text-gray-500 mt-1 tabular-nums">
+              {balance.verdicts.length === 0
+                ? 'No issues noted'
+                : `${balance.verdicts.length} ${balance.verdicts.length === 1 ? 'note' : 'notes'}`}
+            </span>
+          </div>
 
-      {/* SECTION 3: AI REVIEW */}
-      <section className="border-t border-black pt-8 mt-10">
-        <div className="flex justify-between items-center mb-5 gap-4">
-          <h2 className="text-base font-black uppercase tracking-[0em] text-black">
-            AI REVIEW
-          </h2>
-          <button
-            onClick={handleRunAudit}
-            disabled={auditLoading}
-            className="h-9 px-5 bg-white text-black border border-black text-xs font-bold uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {auditLoading ? 'ANALYZING...' : aiAudit ? 'REFRESH' : 'RUN REVIEW'}
-          </button>
-        </div>
+          <div className="px-6 py-5 flex flex-col justify-between">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
+              POWER HEADROOM
+            </span>
+            <span className="text-2xl font-black tabular-nums text-black mt-1.5">
+              {compat.estimatedWattage} W
+            </span>
+            <span className="text-xs text-gray-500 mt-1 tabular-nums">
+              {psuWattage ? `${psuWattage} W PSU` : 'No PSU selected'}
+            </span>
+          </div>
+        </section>
 
-        {auditLoading ? (
-          <p className="text-sm text-gray-500 animate-pulse">
-            Analyzing your build...
-          </p>
-        ) : auditError ? (
-          <div className="text-sm text-gray-700 flex flex-wrap items-center gap-3">
-            <span>{auditError}</span>
+        {/* MODULE 2: COMPATIBILITY */}
+        <section className="border border-black bg-white">
+          <div className="px-6 py-4 border-b border-black flex justify-between items-center gap-4">
+            <h2 className="text-sm md:text-base font-black uppercase tracking-[0em] text-black font-sans">
+              COMPATIBILITY
+            </h2>
+            <span className="font-mono text-xs font-bold uppercase text-gray-500 tabular-nums">
+              {compat.errorCount === 0
+                ? 'ALL CLEAR'
+                : `${compat.errorCount} CONFLICT${compat.errorCount > 1 ? 'S' : ''}`}
+            </span>
+          </div>
+
+          <div className="divide-y divide-gray-200 px-6">
+            {checklist.map((row) => {
+              const marker = STATUS_SYMBOL[row.status];
+              return (
+                <div
+                  key={row.title}
+                  className="flex items-center justify-between gap-6 py-4"
+                >
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-bold text-black">
+                      {row.title}
+                    </span>
+                    <p className="text-sm text-gray-500 leading-relaxed mt-0.5">
+                      {row.detail}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-4 shrink-0">
+                    {row.status !== 'pass' && (
+                      <button
+                        onClick={() => navigate('/')}
+                        className="bg-white text-black border border-black px-3 py-1 text-xs font-bold uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
+                      >
+                        FIX
+                      </button>
+                    )}
+                    <span
+                      className={`w-6 flex items-center justify-center text-base font-bold ${row.status === 'pending' ? 'text-gray-400' : 'text-black'
+                        }`}
+                    >
+                      {marker.char}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* MODULE 3: BALANCE */}
+        <section className="border border-black bg-white">
+          <div className="px-6 py-4 border-b border-black flex justify-between items-center gap-4">
+            <h2 className="text-sm   md:text-base font-black uppercase tracking-[0em] text-black font-sans">
+              BALANCE
+            </h2>
+            <span className="font-mono text-xs font-bold tabular-nums text-gray-500">
+              {balance.score} / 100
+            </span>
+          </div>
+
+          <div className="p-6">
+            <div className="h-2 w-full bg-gray-200 mb-5">
+              <div
+                className="bg-black h-full transition-all duration-300"
+                style={{ width: `${balance.score}%` }}
+              />
+            </div>
+
+            {balance.verdicts.length > 0 && (
+              <ul className="space-y-2.5 text-sm text-gray-500 leading-relaxed">
+                {balance.verdicts.map((line, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="text-gray-400 shrink-0">•</span>
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        {/* MODULE 4: AI REVIEW */}
+        <section className="border border-black bg-white">
+          <div className="px-6 py-4 border-b border-black flex justify-between items-center gap-4">
+            <h2 className="text-sm md:text-base font-black uppercase tracking-[0em] text-black font-sans">
+              AI REVIEW
+            </h2>
             <button
               onClick={handleRunAudit}
-              className="underline text-black font-medium cursor-pointer"
+              disabled={auditLoading}
+              className="h-9 px-5 bg-white text-black border border-black text-xs font-bold uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer disabled:opacity-50"
             >
-              Try again
+              {auditLoading ? 'ANALYZING...' : aiAudit ? 'REFRESH' : 'RUN REVIEW'}
             </button>
           </div>
-        ) : aiAudit ? (
-          <div>
-            {aiAudit.source === 'LOCAL_FALLBACK' && (
-              <p className="text-xs text-gray-500 mb-4">
-                AI is busy right now — showing local breakdown.{' '}
+
+          <div className="p-6">
+            {auditLoading ? (
+              <p className="text-sm text-gray-500 animate-pulse">
+                Analyzing your build...
+              </p>
+            ) : auditError ? (
+              <div className="text-sm text-gray-700 flex flex-wrap items-center gap-3">
+                <span>{auditError}</span>
                 <button
                   onClick={handleRunAudit}
-                  className="underline text-black cursor-pointer"
+                  className="underline text-black font-medium cursor-pointer"
                 >
                   Try again
                 </button>
+              </div>
+            ) : aiAudit ? (
+              <div>
+                {aiAudit.source === 'LOCAL_FALLBACK' && (
+                  <p className="text-xs text-gray-500 mb-4">
+                    AI is busy right now — showing local breakdown.{' '}
+                    <button
+                      onClick={handleRunAudit}
+                      className="underline text-black cursor-pointer"
+                    >
+                      Try again
+                    </button>
+                  </p>
+                )}
+
+                <h3 className="text-sm md:text-base font-bold text-black leading-snug pb-5 mb-5 border-b border-gray-200">
+                  {aiAudit.headline}
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 border-b border-gray-200">
+                  <div>
+                    <span className="block text-sm font-bold text-black mb-1.5">
+                      Bottleneck
+                    </span>
+                    <p className="text-sm text-gray-500 leading-relaxed">
+                      {aiAudit.bottleneckAnalysis}
+                    </p>
+                  </div>
+
+                  <div>
+                    <span className="block text-sm font-bold text-black mb-1.5">
+                      Gaming
+                    </span>
+                    <p className="text-sm text-gray-500 leading-relaxed">
+                      {aiAudit.gamingOutlook}
+                    </p>
+                  </div>
+
+                  <div>
+                    <span className="block text-sm font-bold text-black mb-1.5">
+                      Work &amp; Thermals
+                    </span>
+                    <p className="text-sm text-gray-500 leading-relaxed">
+                      {aiAudit.productivityOutlook}
+                    </p>
+                  </div>
+                </div>
+
+                {Array.isArray(aiAudit.recommendedSwaps) && aiAudit.recommendedSwaps.length > 0 && (
+                  <div className="pt-6">
+                    <span className="block text-xs font-black uppercase tracking-[0.08em] text-black mb-3">
+                      SUGGESTED SWAPS
+                    </span>
+                    <div className="divide-y divide-gray-200">
+                      {aiAudit.recommendedSwaps.map((swap, idx) => (
+                        <div key={idx} className="py-3.5 first:pt-0 last:pb-0">
+                          <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">
+                            {swap.slot}
+                          </span>
+                          <span className="block text-sm font-bold uppercase text-black mt-0.5">
+                            {swap.currentPart} → {swap.suggestedChange}
+                          </span>
+                          <p className="text-sm text-gray-500 leading-relaxed mt-1">
+                            {swap.reason}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500">
+                Get bottleneck feedback and smarter part swaps for this build.
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* MODULE 5: ASK ABOUT THIS BUILD */}
+        <section className="border border-black bg-white">
+          <div className="px-6 py-4 border-b border-black flex justify-between items-center gap-4">
+            <h2 className="text-sm md:text-base font-black uppercase tracking-[0em] text-black font-sans">
+              ASK ABOUT THIS BUILD
+            </h2>
+          </div>
+
+          <div className="p-6">
+            <div className="flex flex-wrap gap-2 mb-5">
+              {QUICK_PROMPTS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={askLoading}
+                  onClick={() => submitQuestion(chip)}
+                  className="border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-black hover:text-black transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            {qaHistory.length > 0 && (
+              <div className="divide-y divide-gray-200 mb-5">
+                {qaHistory.map((turn, idx) => (
+                  <div key={idx} className="py-4 first:pt-0">
+                    <p className="text-sm font-bold text-black mb-1.5">
+                      {turn.question}
+                    </p>
+                    <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
+                      {turn.answer}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {askError && (
+              <p className="text-sm text-gray-700 mb-4">
+                {askError}
               </p>
             )}
 
-            <h3 className="text-lg font-bold text-black mb-6">
-              {aiAudit.headline}
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-6 border-b border-gray-200">
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                  BOTTLENECK
-                </span>
-                <p className="text-sm text-gray-700 leading-relaxed">
-                  {aiAudit.bottleneckAnalysis}
-                </p>
-              </div>
-
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                  GAMING
-                </span>
-                <p className="text-sm text-gray-700 leading-relaxed">
-                  {aiAudit.gamingOutlook}
-                </p>
-              </div>
-
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                  WORK &amp; THERMALS
-                </span>
-                <p className="text-sm text-gray-700 leading-relaxed">
-                  {aiAudit.productivityOutlook}
-                </p>
-              </div>
-            </div>
-
-            {Array.isArray(aiAudit.recommendedSwaps) && aiAudit.recommendedSwaps.length > 0 && (
-              <div className="mt-6">
-                <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-3">
-                  SUGGESTED SWAPS
-                </span>
-                <div className="divide-y divide-gray-200">
-                  {aiAudit.recommendedSwaps.map((swap, idx) => (
-                    <div key={idx} className="py-3.5">
-                      <div>
-                        <span className="text-xs text-gray-400 uppercase mr-2">
-                          {swap.slot}
-                        </span>
-                        <span className="text-sm font-bold text-black">
-                          {swap.currentPart} → {swap.suggestedChange}
-                        </span>
-                      </div>
-                      <p className="text-sm text-gray-600 mt-1">
-                        {swap.reason}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <form onSubmit={handleAskSubmit} className="flex gap-3">
+              <input
+                type="text"
+                value={questionInput}
+                onChange={(e) => setQuestionInput(e.target.value)}
+                placeholder="Ask about performance, thermals, or part swaps..."
+                className="flex-1 border border-black px-4 h-11 text-sm text-black placeholder:text-gray-400 focus:outline-none bg-white"
+              />
+              <button
+                type="submit"
+                disabled={askLoading || !questionInput.trim()}
+                className="h-11 px-7 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+              >
+                {askLoading ? 'ASKING...' : 'ASK'}
+              </button>
+            </form>
           </div>
-        ) : (
-          <p className="text-sm text-gray-500">
-            Get bottleneck feedback and smarter part swaps for this build.
-          </p>
-        )}
-      </section>
+        </section>
 
-      {/* SECTION 4: ASK ABOUT THIS BUILD */}
-      <section className="border-t border-black pt-8 mt-10">
-        <h2 className="text-base font-black uppercase tracking-[0em] mb-4 text-black">
-          ASK ABOUT THIS BUILD
-        </h2>
-
-        <div className="flex flex-wrap gap-2 mb-4">
-          {QUICK_PROMPTS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              disabled={askLoading}
-              onClick={() => submitQuestion(chip)}
-              className="border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-700 hover:border-black hover:text-black transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-
-        {qaHistory.length > 0 && (
-          <div className="space-y-5 my-6">
-            {qaHistory.map((turn, idx) => (
-              <div key={idx} className="border-b border-gray-200 pb-5">
-                <p className="text-sm font-bold text-black mb-1.5">
-                  {turn.question}
-                </p>
-                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
-                  {turn.answer}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {askError && (
-          <p className="text-sm text-gray-700 mb-4">
-            {askError}
-          </p>
-        )}
-
-        <form onSubmit={handleAskSubmit} className="flex gap-3">
-          <input
-            type="text"
-            value={questionInput}
-            onChange={(e) => setQuestionInput(e.target.value)}
-            placeholder="Ask about performance, thermals, or part swaps..."
-            className="flex-1 border border-gray-300 focus:border-black px-4 h-11 text-sm text-black placeholder:text-gray-400 focus:outline-none bg-white"
-          />
+        {/* BOTTOM ACTION BAR */}
+        <div className="flex flex-wrap justify-between items-center gap-4 pt-2">
           <button
-            type="submit"
-            disabled={askLoading || !questionInput.trim()}
-            className="h-11 px-6 bg-white text-black border border-black text-xs font-bold uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+            onClick={() => navigate('/')}
+            className="group inline-flex items-center gap-2 h-11 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
           >
-            {askLoading ? 'ASKING...' : 'ASK'}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.25"
+              strokeLinecap="square"
+              strokeLinejoin="miter"
+              className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5"
+              aria-hidden="true"
+            >
+              <path d="M19 12H5" />
+              <path d="M12 19l-7-7 7-7" />
+            </svg>
+            <span>BACK TO BUILD SPACE</span>
           </button>
-        </form>
-      </section>
 
-      {/* BOTTOM NAVIGATION */}
-      <div className="flex justify-between items-center pt-10 mt-10 border-t border-gray-200">
-        <button
-          onClick={() => navigate('/')}
-          className="group inline-flex items-center gap-2 border border-black bg-white text-black px-5 py-2.5 text-xs font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-colors cursor-pointer"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.25"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-            className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5"
-            aria-hidden="true"
+          <button
+            onClick={() => navigate('/cart')}
+            className="h-11 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
           >
-            <path d="M19 12H5" />
-            <path d="M12 19l-7-7 7-7" />
-          </svg>
-          <span>BACK TO BUILD SPACE</span>
-        </button>
-
-        <button
-          onClick={() => navigate('/cart')}
-          className="h-11 px-8 bg-white text-black border border-black text-sm font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
-        >
-          PROCEED TO SUMMARY
-        </button>
+            PROCEED TO CART
+          </button>
+        </div>
       </div>
     </main>
   );

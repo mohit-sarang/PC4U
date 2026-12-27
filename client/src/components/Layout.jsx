@@ -1,17 +1,21 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { checkBuildCompatibility } from '../utils/compatibility.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Layout({ children, build, progress, totalPrice, totalWattage, isFilterOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { logout } = useAuth();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { errorCount, warningCount } = useMemo(() => checkBuildCompatibility(build), [build]);
-  const isPDP = location.pathname.startsWith('/product') || location.pathname.startsWith('/details');
-  const isCart = location.pathname === '/cart' || location.pathname === '/summary' || location.pathname === '/checkout';
+  const isSummary = location.pathname === '/cart' || location.pathname === '/summary' || location.pathname === '/checkout';
+  const isCart = isSummary;
 
-  const isBuildSpace = location.pathname === '/' || isPDP;
+  const isBuildSpace = location.pathname === '/' || location.pathname.startsWith('/product') || location.pathname.startsWith('/details');
   const isPreBuilts = location.pathname.startsWith('/prebuilts');
   const isReview = location.pathname.startsWith('/review');
+  const isProfile = location.pathname.startsWith('/profile') || location.pathname.startsWith('/login');
 
   const navLinkClass = (isActive) =>
     `pb-1 text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase border-b ${isActive ? 'border-black' : 'border-transparent'
@@ -23,16 +27,16 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
       localStorage.setItem('pc4u_cart', JSON.stringify(selectedItems));
       localStorage.setItem('pc4u_build', JSON.stringify(build));
     } catch (e) {
-      console.error("Failed to save cart to localStorage", e);
+      console.error("Failed to save build to localStorage", e);
     }
     navigate('/cart');
   };
 
   return (
-    <div className={`w-full flex flex-col items-center overflow-x-hidden relative bg-white text-black print:overflow-visible print:p-0 print:m-0 ${isPDP ? 'h-screen overflow-hidden' : (isCart || isPreBuilts || isReview) ? 'min-h-screen pb-12' : 'min-h-screen pb-32'}`}>
+    <div className={`w-full flex flex-col items-center overflow-x-clip relative bg-white text-black print:overflow-visible print:p-0 print:m-0 ${isSummary ? 'min-h-screen' : (isCart || isPreBuilts || isReview || isProfile) ? 'min-h-screen pb-12' : 'min-h-screen pb-32'}`}>
 
       {/* Header */}
-      <header className="w-full px-8 py-4 flex justify-between items-center border-b border-black sticky top-0 bg-white z-20 print:hidden">
+      <header className="w-full h-16 px-8 flex justify-between items-center border-b border-black sticky top-0 bg-white z-50 print:hidden">
         <div className="w-1/4 flex justify-start">
           <Link to="/" className="text-2xl md:text-3xl font-black tracking-tighter hover:opacity-60 transition-opacity uppercase">
             PC4U.
@@ -54,16 +58,65 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
         </div>
 
         <div className="w-1/4 flex justify-end items-center gap-6 md:gap-8">
-          <div className="relative group py-2">
-            <button className="text-xs font-semibold tracking-wider text-black group-hover:opacity-50 transition-opacity uppercase h-full cursor-pointer">PROFILE</button>
+          <div
+            className="relative py-2"
+            onMouseEnter={() => setIsProfileOpen(true)}
+            onMouseLeave={() => setIsProfileOpen(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setIsProfileOpen((prev) => !prev)}
+              className="text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase h-full cursor-pointer"
+            >
+              PROFILE
+            </button>
 
             {/* Profile Dropdown */}
-            <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-black opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 ease-out flex flex-col z-50">
-              <button className="p-3 text-xs font-bold text-black hover:text-white hover:bg-black uppercase border-b border-black text-left transition-colors">SAVED BUILDS</button>
-              <button className="p-3 text-xs font-bold text-black hover:text-white hover:bg-black uppercase border-b border-black text-left transition-colors">ORDER HISTORY</button>
-              <button className="p-3 text-xs font-bold text-black hover:text-white hover:bg-black uppercase border-b border-black text-left transition-colors">ACCOUNT SETTINGS</button>
-              <button className="p-3 text-xs font-bold text-black hover:text-white hover:bg-black uppercase text-left transition-colors">SIGN OUT</button>
-            </div>
+            {isProfileOpen && (
+              <div className="absolute right-0 top-full w-48 bg-white border border-black shadow-none divide-y divide-gray-200 flex flex-col z-50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProfileOpen(false);
+                    navigate('/profile?tab=settings');
+                  }}
+                  className="p-3 text-xs font-bold tracking-normal text-black hover:bg-gray-50 uppercase text-left transition-colors cursor-pointer"
+                >
+                  ACCOUNT SETTINGS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProfileOpen(false);
+                    navigate('/profile?tab=builds');
+                  }}
+                  className="p-3 text-xs font-bold tracking-normal text-black hover:bg-gray-50 uppercase text-left transition-colors cursor-pointer"
+                >
+                  SAVED BUILDS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProfileOpen(false);
+                    navigate('/profile?tab=orders');
+                  }}
+                  className="p-3 text-xs font-bold tracking-normal text-black hover:bg-gray-50 uppercase text-left transition-colors cursor-pointer"
+                >
+                  ORDER HISTORY
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setIsProfileOpen(false);
+                    navigate('/');
+                  }}
+                  className="p-3 text-xs font-bold tracking-normal text-black hover:bg-gray-50 uppercase text-left transition-colors cursor-pointer"
+                >
+                  SIGN OUT
+                </button>
+              </div>
+            )}
           </div>
 
           <button
@@ -79,7 +132,7 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
       {children}
 
       {/* Bottom Bar */}
-      {!isFilterOpen && !isCart && !isPreBuilts && !isReview && (
+      {!isFilterOpen && !isCart && !isPreBuilts && !isReview && !isProfile && (
         <div className="fixed bottom-0 left-0 w-full bg-white border-t border-black py-3.5 z-40">
           <div className="w-full max-w-7xl mx-auto px-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
             <div className="justify-self-start">
@@ -94,7 +147,7 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
                   onClick={handleProceedToCart}
                   className="h-11 w-64 sm:w-72 flex items-center justify-center bg-black text-white text-xs font-bold uppercase tracking-[0.2em] hover:bg-gray-900 transition-colors cursor-pointer border border-black"
                 >
-                  COMPLETE BUILD
+                  PROCEED TO CART
                 </button>
               ) : (
                 <div className="relative h-11 w-64 sm:w-72 border border-black bg-white flex items-center justify-center overflow-hidden">

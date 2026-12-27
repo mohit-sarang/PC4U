@@ -134,11 +134,13 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
 
   if (!item) return null;
 
+  const specEntries = Object.entries(buildFallbackSpecs(item));
+
   return (
-    <main className="w-full flex-grow px-8 lg:px-12 flex-1 h-screen overflow-hidden flex flex-col pt-8 pb-28 relative">
+    <main className="w-full flex-grow px-8 lg:px-12 mt-8 pb-12 relative bg-white text-black">
 
       {/* DIRECTORY BREADCRUMB STRIP (EXACT MATCH WITH SELECTION PAGE) */}
-      <div className="w-full flex items-center mb-8 border-b border-gray-300 pb-4 gap-3 uppercase tracking-tighter shrink-0">
+      <div className="w-full flex items-center mb-8 border-b border-gray-300 pb-4 gap-3 uppercase tracking-tighter">
         <button
           onClick={() => navigate('/')}
           className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
@@ -161,21 +163,21 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
           </>
         )}
 
-        <h1 className="text-xl md:text-2xl font-bold text-black truncate" title={item.name}>
+        <h1 className="text-xl md:text-2xl font-bold text-black leading-none mt-[2px] truncate" title={item.name}>
           {item.name}
         </h1>
       </div>
 
-      {/* INTERNAL CONTENT CONTAINER (FLEX-1 UN-SCROLLABLE) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 flex-1 min-h-0 items-stretch">
+      {/* 2-COLUMN PDP GRID (STRETCHED EQUAL HEIGHT) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 items-stretch">
 
-        {/* LEFT: SOLID WHITE IMAGE RENDERER */}
-        <div className="w-full h-full max-h-[520px] bg-white flex items-center justify-center p-8 relative overflow-hidden border-2 border-black">
+        {/* LEFT: IMAGE FRAME */}
+        <div className="border border-black bg-white w-full min-h-[440px] md:min-h-[480px] h-full flex items-center justify-center p-8">
           {item.imageURL ? (
             <img
               src={item.imageURL}
               alt={item.name}
-              className="w-full h-full object-contain transition-transform duration-300 hover:scale-105"
+              className="max-h-[420px] w-full object-contain transition-transform duration-300 hover:scale-105"
             />
           ) : (
             <span className="text-xs text-gray-400 uppercase tracking-widest text-center font-bold">
@@ -185,61 +187,69 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
           )}
         </div>
 
-        {/* RIGHT: SPECIFICATIONS & EQUIP */}
-        <div className="flex flex-col justify-between h-full max-h-[520px] overflow-hidden">
-          <div className="overflow-y-auto pr-3">
-            <h2 className="text-5xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-2 text-black">
-              {item.brand}
-            </h2>
-            <h3 className="text-2xl md:text-3xl text-gray-600 font-bold uppercase tracking-tight mb-6">
-              {item.name}
-            </h3>
+        {/* RIGHT: DETAILS + FLUSH BOTTOM ACTION BUTTON */}
+        <div className="flex flex-col justify-between h-full">
+          <div>
+            {/* Brand & Model Header */}
+            <div className="pb-5 border-b border-gray-200">
+              <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tight leading-none text-black">
+                {item.brand}
+              </h2>
+              <h3 className="text-lg md:text-xl font-bold uppercase tracking-tight text-gray-500 mt-1.5">
+                {item.name}
+              </h3>
+            </div>
 
-            <div className="w-full mb-6">
-              <div className="flex justify-between items-center border-t border-b border-gray-300 py-4 mb-6">
-                <span className="text-sm font-bold text-gray-500 tracking-widest uppercase">Price</span>
-                <span className="text-3xl font-black tracking-tighter text-black">₹{item.price.toLocaleString('en-IN')}</span>
-              </div>
+            {/* Price Row */}
+            <div className="py-4 border-b border-black flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-widest text-gray-500 font-sans">
+                PRICE
+              </span>
+              <span className="text-2xl font-black tabular-nums text-black">
+                ₹{item.price.toLocaleString('en-IN')}
+              </span>
+            </div>
 
-              <div className="border border-black bg-white mt-6">
-                <h4 className="text-sm font-black uppercase tracking-[0.1em] border-b border-black px-5 py-3 text-black">
-                  TECHNICAL SPECIFICATIONS
-                </h4>
+            {/* Open Specifications List */}
+            <div className="mt-6">
+              <h4 className="text-xs font-black uppercase tracking-[0.12em] text-black pb-2.5 border-b border-gray-200">
+                SPECIFICATIONS
+              </h4>
 
-                <ul className="divide-y divide-gray-200">
-                  {Object.entries(buildFallbackSpecs(item)).map(([key, value]) => (
-                    <li key={key} className="flex justify-between items-center gap-4 px-5 py-3">
-                      <span className="font-mono text-xs font-bold text-gray-500 uppercase">
+              {specEntries.length > 0 ? (
+                <ul className="divide-y divide-gray-200 border-b border-gray-200">
+                  {specEntries.map(([key, value]) => (
+                    <li key={key} className="py-2.5 flex items-center justify-between gap-4">
+                      <span className="text-xs font-bold uppercase tracking-wider text-gray-500 font-sans">
                         {formatSpecLabel(key)}
                       </span>
-                      <span className="font-sans text-sm font-bold text-black uppercase text-right max-w-[60%]">
+                      <span className="text-xs md:text-sm font-bold uppercase text-black text-right tabular-nums">
                         {formatSpecValue(key, value)}
                       </span>
                     </li>
                   ))}
-                  {Object.keys(buildFallbackSpecs(item)).length === 0 && (
-                    <li className="px-5 py-3 font-mono text-xs font-bold text-gray-500 uppercase">
-                      NO SPECIFICATIONS RECORDED
-                    </li>
-                  )}
                 </ul>
-              </div>
+              ) : (
+                <div className="py-3 text-xs text-gray-400 border-b border-gray-200">
+                  No specifications available
+                </div>
+              )}
             </div>
           </div>
 
-          {/* 3 & 4. ACTION BUTTON WITH SELECTED STATE */}
-          <div className="pt-4 shrink-0">
+          {/* Action Button */}
+          <div className="mt-auto pt-8 mb-0">
             {isEquipped ? (
               <button
                 disabled
-                className="w-full bg-white text-gray-400 border-2 border-gray-300 py-4 text-xl md:text-2xl font-black uppercase tracking-wider cursor-default pointer-events-none"
+                className="w-full h-12 bg-white text-gray-400 border border-gray-300 text-xs font-black uppercase tracking-[0.2em] cursor-default"
               >
                 SELECTED
               </button>
             ) : (
               <button
                 onClick={handleEquip}
-                className="w-full bg-black text-white border-2 border-black py-4 text-xl md:text-2xl font-black uppercase tracking-wider hover:bg-white hover:text-black transition-colors duration-150 cursor-pointer"
+                className="w-full h-12 bg-black text-white border border-black text-xs font-black uppercase tracking-[0.2em] hover:bg-gray-900 transition-colors cursor-pointer"
               >
                 ADD TO CART
               </button>

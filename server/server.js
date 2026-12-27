@@ -8,11 +8,19 @@ const cors = require('cors');
 // Import all schemas
 const { CPU, Motherboard, RAM, Storage, GPU, PSU, Cooler, Case } = require('./models/Component');
 const reviewRoutes = require('./routes/reviewRoutes');
+const buildRoutes = require('./routes/buildRoutes');
+const authRoutes = require('./routes/authRoutes');
+const orderRoutes = require('./routes/orderRoutes');
+const userRoutes = require('./routes/userRoutes');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 app.use('/api/review-pc', reviewRoutes);
+app.use('/api/builds', buildRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/orders', orderRoutes);
+app.use('/api/users', userRoutes);
 
 const dbURI = process.env.MONGODB_URI;
 
