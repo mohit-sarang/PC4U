@@ -1,10 +1,13 @@
-import React from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants';
+import { checkBuildCompatibility } from '../utils/compatibility.js';
 
 export default function BuildSpace({ build, setBuild }) {
   const userName = "Mohit";
   const navigate = useNavigate();
+
+  const { issuesBySlot } = useMemo(() => checkBuildCompatibility(build), [build]);
 
   // Prevents the row click from firing when removing an item
   const handleRemove = (e, slotId) => {
@@ -32,22 +35,23 @@ export default function BuildSpace({ build, setBuild }) {
           {BUILD_SLOTS.map((slot) => {
             const isSelected = build[slot.id];
             const slotLabel = slot.id === 'ram' ? 'RAM' : slot.name;
+            const slotIssues = issuesBySlot[slot.id] || [];
 
             return (
-              <div 
-                key={slot.id}
-                onClick={() => {
-                  if (isSelected) {
-                    const productId = build[slot.id]._id || build[slot.id].id;
-                    navigate(`/product/${productId}`, { state: { item: build[slot.id] } });
-                  } else {
-                    navigate(`/select/${slot.id}`);
-                  }
-                }} 
-                className={`group flex items-center border-b border-black text-left w-full cursor-pointer transition-all duration-200 ease-out hover:bg-neutral-50 px-4 md:px-6 ${
-                  isSelected ? 'min-h-[140px] py-6' : 'h-[90px]'
-                }`}
-              >
+              <div key={slot.id} className="border-b border-black">
+                <div
+                  onClick={() => {
+                    if (isSelected) {
+                      const productId = build[slot.id]._id || build[slot.id].id;
+                      navigate(`/product/${productId}`, { state: { item: build[slot.id] } });
+                    } else {
+                      navigate(`/select/${slot.id}`);
+                    }
+                  }}
+                  className={`group flex items-center text-left w-full cursor-pointer transition-all duration-200 ease-out hover:bg-neutral-50 px-4 md:px-6 ${
+                    isSelected ? 'min-h-[140px] py-6' : 'h-[90px]'
+                  }`}
+                >
                 {isSelected ? (
                   /* ======================================= */
                   /* ITEM SELECTED STATE (MATCHING REFERENCE)*/
@@ -122,6 +126,21 @@ export default function BuildSpace({ build, setBuild }) {
                         +
                       </span>
                     </div>
+                  </div>
+                )}
+                </div>
+
+                {slotIssues.length > 0 && (
+                  <div className="px-4 md:px-6 pb-3 space-y-1.5">
+                    {slotIssues.map((issue, idx) => (
+                      <div
+                        key={`${slot.id}-issue-${idx}`}
+                        className="mt-3 mb-1 border-l-2 border-black bg-gray-100 px-3 py-2 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-black"
+                      >
+                        <span className="shrink-0">{issue.severity === 'error' ? '▲' : '!'}</span>
+                        <span>{issue.message}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

@@ -1,8 +1,34 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 
-export default function CheckoutPage({ build = {}, totalPrice = 0 }) {
+function readFallbackItems() {
+  try {
+    const rawBuild = localStorage.getItem('pc4u_build');
+    if (rawBuild) {
+      const parsedBuild = JSON.parse(rawBuild);
+      if (parsedBuild && typeof parsedBuild === 'object') {
+        const items = Object.values(parsedBuild).filter(Boolean);
+        if (items.length > 0) return items;
+      }
+    }
+    const rawCart = localStorage.getItem('pc4u_cart');
+    if (rawCart) {
+      const parsedCart = JSON.parse(rawCart);
+      if (Array.isArray(parsedCart)) {
+        return parsedCart.filter(Boolean);
+      }
+    }
+  } catch {
+    // Ignore localStorage parse errors
+  }
+  return [];
+}
+
+export default function CheckoutPage({ build = {} }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isFromPrebuilts = location.state?.from === 'prebuilts';
+
   const [formData, setFormData] = useState({
     name: 'Mohit',
     email: 'mohit@example.com',
@@ -13,11 +39,24 @@ export default function CheckoutPage({ build = {}, totalPrice = 0 }) {
     paymentMethod: 'upi',
   });
   const [isOrdered, setIsOrdered] = useState(false);
+  const [trackingId, setTrackingId] = useState('');
 
-  const itemCount = Object.keys(build).length;
+  const activeItems = useMemo(() => {
+    const liveItems = Object.values(build || {}).filter(Boolean);
+    if (liveItems.length > 0) return liveItems;
+    return readFallbackItems();
+  }, [build]);
+
+  const itemCount = activeItems.length;
+  const computedTotal = useMemo(
+    () => activeItems.reduce((sum, item) => sum + (item?.price || 0), 0),
+    [activeItems]
+  );
+  const gstAmount = Math.round(computedTotal * 0.18);
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setTrackingId(`PC4U-${Math.floor(100000 + Math.random() * 900000)}`);
     setIsOrdered(true);
   };
 
@@ -25,23 +64,40 @@ export default function CheckoutPage({ build = {}, totalPrice = 0 }) {
     <main className="w-full max-w-7xl mx-auto px-8 lg:px-12 flex-grow mt-8 mb-20 text-black">
       {/* BREADCRUMB */}
       <div className="w-full flex items-center mb-8 border-b border-gray-300 pb-4 gap-3 uppercase tracking-tighter shrink-0">
-        <button 
-          onClick={() => navigate('/')} 
-          className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
-        >
-          BUILD SPACE
-        </button>
-        <span className="text-xl md:text-2xl text-gray-400 font-light">/</span>
-        <button 
-          onClick={() => navigate('/cart')} 
-          className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
-        >
-          CART
-        </button>
-        <span className="text-xl md:text-2xl text-gray-400 font-light">/</span>
-        <h1 className="text-xl md:text-2xl font-bold text-black leading-none">
-          CHECKOUT
-        </h1>
+        {isFromPrebuilts ? (
+          <>
+            <button
+              onClick={() => navigate('/prebuilts')}
+              className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
+            >
+              PRE-BUILTS
+            </button>
+            <span className="text-xl md:text-2xl text-gray-400 font-light">/</span>
+            <h1 className="text-xl md:text-2xl font-bold text-black leading-none">
+              CHECKOUT
+            </h1>
+          </>
+        ) : (
+          <>
+            <button 
+              onClick={() => navigate('/')} 
+              className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
+            >
+              BUILD SPACE
+            </button>
+            <span className="text-xl md:text-2xl text-gray-400 font-light">/</span>
+            <button 
+              onClick={() => navigate('/cart')} 
+              className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
+            >
+              CART
+            </button>
+            <span className="text-xl md:text-2xl text-gray-400 font-light">/</span>
+            <h1 className="text-xl md:text-2xl font-bold text-black leading-none">
+              CHECKOUT
+            </h1>
+          </>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
@@ -157,50 +213,47 @@ export default function CheckoutPage({ build = {}, totalPrice = 0 }) {
           {/* SUBMIT BUTTON */}
           <button 
             type="submit"
-            className="w-full bg-black text-white font-black text-xl py-5 border-2 border-black hover:bg-white hover:text-black transition-colors uppercase tracking-wider cursor-pointer"
+            className="w-full bg-black text-white font-black text-xl py-5 border-2 border-black hover:bg-white hover:text-black transition-colors uppercase tracking-wider cursor-pointer tabular-nums"
           >
-            AUTHORIZE PAYMENT • ₹{totalPrice.toLocaleString('en-IN')}
+            AUTHORIZE PAYMENT • ₹{computedTotal.toLocaleString('en-IN')}
           </button>
         </form>
 
         {/* RIGHT: ORDER SUMMARY (5 cols) */}
         <div className="lg:col-span-5">
           <div className="border-2 border-black p-6 bg-white sticky top-28">
-            <h2 className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-6 border-b border-gray-200 pb-2">
+            <h2 className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-6 border-b border-gray-200 pb-2 tabular-nums">
               BUILD MANIFEST ({itemCount} ITEMS)
             </h2>
 
-            <div className="space-y-4 max-h-80 overflow-y-auto pr-2 mb-6">
-              {Object.values(build).map((item, idx) => {
-                if (!item) return null;
-                return (
-                  <div key={item._id || idx} className="flex justify-between items-center py-2 border-b border-dashed border-gray-300">
-                    <div className="max-w-[70%]">
-                      <span className="block text-xs text-gray-500 font-bold uppercase">{item.brand}</span>
-                      <span className="block text-sm font-black uppercase truncate">{item.name}</span>
-                    </div>
-                    <span className="text-sm font-black">₹{item.price?.toLocaleString('en-IN')}</span>
+            <div className="space-y-4 mb-6">
+              {activeItems.map((item, idx) => (
+                <div key={item._id || item.id || idx} className="flex justify-between items-center py-2 border-b border-dashed border-gray-300">
+                  <div className="max-w-[70%]">
+                    <span className="block text-xs text-gray-500 font-bold uppercase">{item.brand}</span>
+                    <span className="block text-sm font-black uppercase truncate">{item.name}</span>
                   </div>
-                );
-              })}
+                  <span className="text-sm font-black tabular-nums">₹{item.price?.toLocaleString('en-IN')}</span>
+                </div>
+              ))}
             </div>
 
             <div className="space-y-2 pt-4 border-t-2 border-black">
-              <div className="flex justify-between text-xs font-bold uppercase text-gray-600">
+              <div className="flex justify-between text-xs font-bold uppercase text-gray-600 tabular-nums">
                 <span>Subtotal</span>
-                <span>₹{totalPrice.toLocaleString('en-IN')}</span>
+                <span>₹{computedTotal.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-xs font-bold uppercase text-gray-600">
                 <span>Shipping & Insurance</span>
                 <span className="text-black font-black">COMPLIMENTARY</span>
               </div>
-              <div className="flex justify-between text-xs font-bold uppercase text-gray-600">
+              <div className="flex justify-between text-xs font-bold uppercase text-gray-600 tabular-nums">
                 <span>GST (18% Included)</span>
-                <span>₹{Math.round(totalPrice * 0.18).toLocaleString('en-IN')}</span>
+                <span>₹{gstAmount.toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between items-baseline pt-4 border-t-2 border-black">
+              <div className="flex justify-between items-baseline pt-4 border-t-2 border-black tabular-nums">
                 <span className="text-sm font-black uppercase tracking-wider">Total</span>
-                <span className="text-3xl font-black">₹{totalPrice.toLocaleString('en-IN')}</span>
+                <span className="text-3xl font-black">₹{computedTotal.toLocaleString('en-IN')}</span>
               </div>
             </div>
           </div>
@@ -221,9 +274,9 @@ export default function CheckoutPage({ build = {}, totalPrice = 0 }) {
               Your custom rig order has been queued for precision assembly and hardware stress-testing.
             </p>
             <div className="border border-black p-4 bg-neutral-50 text-xs font-mono font-bold uppercase space-y-1">
-              <div>TRACKING ID: PC4U-{(Math.random() * 1000000).toFixed(0)}</div>
+              <div>TRACKING ID: {trackingId}</div>
               <div>RECIPIENT: {formData.name}</div>
-              <div>AMOUNT PAID: ₹{totalPrice.toLocaleString('en-IN')}</div>
+              <div>AMOUNT PAID: ₹{computedTotal.toLocaleString('en-IN')}</div>
             </div>
             <button 
               onClick={() => navigate('/')}

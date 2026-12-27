@@ -1,14 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
+import { checkItemCompatibility } from '../utils/compatibility.js';
 
-export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen }) {
+export default function SelectionPage({ build = {}, isFilterOpen, setIsFilterOpen }) {
   const { category } = useParams();
   const navigate = useNavigate();
 
   // State variables to handle the network request and UI
   const [components, setComponents] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadedCategory, setLoadedCategory] = useState(null);
+  const isLoading = loadedCategory !== category;
   const [sortOrder, setSortOrder] = useState('asc');
   const [localFilterOpen, setLocalFilterOpen] = useState(false);
   const isOpen = isFilterOpen !== undefined ? isFilterOpen : localFilterOpen;
@@ -17,23 +19,30 @@ export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen 
   const [maxPrice, setMaxPrice] = useState(200000);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [compatibleOnly, setCompatibleOnly] = useState(false);
 
   const slotInfo = BUILD_SLOTS.find(s => s.id === category);
 
   // The actual bridge to your backend
   useEffect(() => {
-    setIsLoading(true);
+    let isMounted = true;
 
     fetch(`http://localhost:5000/api/hardware/${category}`)
       .then(res => res.json())
       .then(data => {
+        if (!isMounted) return;
         setComponents(data);
-        setIsLoading(false);
+        setLoadedCategory(category);
       })
       .catch(err => {
         console.error("Failed to fetch hardware:", err);
-        setIsLoading(false);
+        if (!isMounted) return;
+        setLoadedCategory(category);
       });
+
+    return () => {
+      isMounted = false;
+    };
   }, [category]);
 
   const handleSelect = (item) => {
@@ -62,6 +71,14 @@ export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen 
   // Extract unique brands present in current category
   const availableBrands = [...new Set(components.map(c => c.brand).filter(Boolean))];
 
+  const compatibilityById = useMemo(() => {
+    const map = {};
+    for (const item of components) {
+      map[item._id] = checkItemCompatibility(item, category, build);
+    }
+    return map;
+  }, [components, category, build]);
+
   // Filter and sort pipeline
   const filteredComponents = components.filter(item => {
     const matchesBrand = selectedBrands.length === 0 || selectedBrands.includes(item.brand);
@@ -69,7 +86,8 @@ export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen 
     const matchesSearch = !searchQuery ||
       (item.name && item.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (item.brand && item.brand.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesBrand && matchesPrice && matchesSearch;
+    const matchesCompatibility = !compatibleOnly || (compatibilityById[item._id]?.compatible ?? true);
+    return matchesBrand && matchesPrice && matchesSearch && matchesCompatibility;
   });
 
   const sortedComponents = [...filteredComponents].sort((a, b) => {
@@ -99,7 +117,17 @@ export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen 
         </div>
 
         {/* Right Side: Centered Typography Controls */}
-        <div className="flex items-center gap-4 shrink-0">
+        <div className="flex flex-wrap items-center gap-4 shrink-0">
+          <button
+            onClick={() => setCompatibleOnly(prev => !prev)}
+            className={`text-xs font-bold uppercase px-3 py-2 cursor-pointer transition-colors duration-150 border ${
+              compatibleOnly
+                ? 'bg-black text-white border-black'
+                : 'bg-white text-black border-gray-300 hover:border-black'
+            }`}
+          >
+            COMPATIBLE ONLY
+          </button>
           {/* SEARCH Button / Expanding Input */}
           {isSearchOpen ? (
             <div className="flex items-center border border-black bg-white transition-all duration-150">
@@ -164,53 +192,78 @@ export default function SelectionPage({ setBuild, isFilterOpen, setIsFilterOpen 
           </span>
         </div>
       ) : (
-        /* TIGHTER GRID SPACING */
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-10">
-
-          {sortedComponents.length > 0 ? sortedComponents.map((item) => (
-            <div
-              key={item._id}
-              onClick={() => handleSelect(item)}
-              className="relative flex flex-col justify-between border border-gray-300 bg-white transition-all duration-75 ease-in group hover:border-2 hover:border-black cursor-pointer p-4 hover:p-[15px]"
-            >
-              {/* 1. Top-Left Brand Tag */}
-              <span className="absolute top-0 left-0 bg-black text-white text-[10px] font-black px-2 py-1 uppercase tracking-[0.2em] z-10">
-                {item.brand}
-              </span>
-
-              {/* 4:3 IMAGE BOX */}
-              <div className="aspect-[4/3] w-full flex items-center justify-center relative overflow-hidden bg-white p-2">
-                {item.imageURL ? (
-                  <img
-                    src={item.imageURL}
-                    alt={item.name}
-                    className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <span className="text-xs text-gray-400 group-hover:text-black transition-colors uppercase text-center font-bold">
-                    TRANSPARENT_RENDER.PNG<br />
-                    <span className="text-[10px]">[ DATA MISSING ]</span>
-                  </span>
-                )}
-              </div>
-
-              {/* 3. Typography Alignment (Bottom Row without internal dividing line) */}
-              <div className="flex justify-between items-end mt-4 w-full">
-                <span className="text-sm font-normal uppercase tracking-tight max-w-[60%]" title={item.name}>
-                  {item.name}
-                </span>
-                <span className="text-sm font-normal shrink-0">
-                  ₹{item.price.toLocaleString('en-IN')}
-                </span>
-              </div>
-
-            </div>
-          )) : (
-            <div className="col-span-full text-center text-gray-500 uppercase mt-32 tracking-widest text-sm font-bold">
-              NO {category.toUpperCase()} COMPONENTS MATCH YOUR ACTIVE PARAMETERS.
+        <>
+          {compatibleOnly && (
+            <div className="mb-4 font-mono text-xs font-bold uppercase tracking-wider text-gray-500">
+              SHOWING {sortedComponents.length} COMPATIBLE PARTS
             </div>
           )}
-        </div>
+
+          {/* TIGHTER GRID SPACING */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-10">
+
+            {sortedComponents.length > 0 ? sortedComponents.map((item) => {
+              const compat = compatibilityById[item._id] || { compatible: true, reason: null };
+
+              return (
+                <div
+                  key={item._id}
+                  onClick={() => handleSelect(item)}
+                  className="relative flex flex-col justify-between border border-gray-300 bg-white transition-all duration-75 ease-in group hover:border-2 hover:border-black cursor-pointer p-4 hover:p-[15px]"
+                >
+                  {/* 1. Top-Left Brand Tag */}
+                  <span className="absolute top-0 left-0 bg-black text-white text-[10px] font-black px-2 py-1 uppercase tracking-[0.2em] z-10">
+                    {item.brand}
+                  </span>
+
+                  {/* 4:3 IMAGE BOX */}
+                  <div className="aspect-[4/3] w-full flex items-center justify-center relative overflow-hidden bg-white p-2">
+                    {item.imageURL ? (
+                      <img
+                        src={item.imageURL}
+                        alt={item.name}
+                        className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <span className="text-xs text-gray-400 group-hover:text-black transition-colors uppercase text-center font-bold">
+                        TRANSPARENT_RENDER.PNG<br />
+                        <span className="text-[10px]">[ DATA MISSING ]</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 3. Typography Alignment (Bottom Row without internal dividing line) */}
+                  <div className="flex flex-col mt-4 w-full">
+                    <div className="flex justify-between items-end w-full">
+                      <span className="text-sm font-normal uppercase tracking-tight max-w-[60%]" title={item.name}>
+                        {item.name}
+                      </span>
+                      <span className="text-sm font-normal shrink-0">
+                        ₹{item.price.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    {!compatibleOnly && !compat.compatible && (
+                      <div className="mt-1">
+                        <span
+                          title={compat.reason || 'Incompatible with current build'}
+                          className="inline-block border border-black bg-white px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider mt-1 text-black"
+                        >
+                          ▲ INCOMPATIBLE
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                </div>
+              );
+            }) : (
+              <div className="col-span-full text-center text-gray-500 uppercase mt-32 tracking-widest text-sm font-bold">
+                NO {category.toUpperCase()} COMPONENTS MATCH YOUR ACTIVE PARAMETERS.
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       {/* ========================================= */}

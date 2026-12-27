@@ -1,11 +1,21 @@
-import React from 'react';
+import { useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { checkBuildCompatibility } from '../utils/compatibility.js';
 
 export default function Layout({ children, build, progress, totalPrice, totalWattage, isFilterOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { errorCount, warningCount } = useMemo(() => checkBuildCompatibility(build), [build]);
   const isPDP = location.pathname.startsWith('/product') || location.pathname.startsWith('/details');
   const isCart = location.pathname === '/cart' || location.pathname === '/summary' || location.pathname === '/checkout';
+
+  const isBuildSpace = location.pathname === '/' || isPDP;
+  const isPreBuilts = location.pathname.startsWith('/prebuilts');
+  const isReview = location.pathname.startsWith('/review');
+
+  const navLinkClass = (isActive) =>
+    `pb-1 text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase border-b ${isActive ? 'border-black' : 'border-transparent'
+    }`;
 
   const handleProceedToCart = () => {
     const selectedItems = Object.values(build).filter(item => item !== null && item !== undefined);
@@ -19,7 +29,7 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
   };
 
   return (
-    <div className={`w-full flex flex-col items-center overflow-x-hidden relative bg-white text-black print:overflow-visible print:p-0 print:m-0 ${isPDP ? 'h-screen overflow-hidden' : isCart ? 'min-h-screen pb-12' : 'min-h-screen pb-32'}`}>
+    <div className={`w-full flex flex-col items-center overflow-x-hidden relative bg-white text-black print:overflow-visible print:p-0 print:m-0 ${isPDP ? 'h-screen overflow-hidden' : (isCart || isPreBuilts || isReview) ? 'min-h-screen pb-12' : 'min-h-screen pb-32'}`}>
 
       {/* Header */}
       <header className="w-full px-8 py-4 flex justify-between items-center border-b border-black sticky top-0 bg-white z-20 print:hidden">
@@ -31,9 +41,15 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
 
         <div className="w-2/4 flex justify-center">
           <nav className="flex items-center gap-6 md:gap-8">
-            <Link to="/" className="text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase">BUILD SPACE</Link>
-            <button className="text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase">PRE-BUILTS</button>
-            <Link to="/summary" className="text-xs font-semibold tracking-wider text-black hover:opacity-50 transition-opacity uppercase">REVIEW PC</Link>
+            <Link to="/" className={navLinkClass(isBuildSpace)}>
+              BUILD SPACE
+            </Link>
+            <Link to="/prebuilts" className={navLinkClass(isPreBuilts)}>
+              PRE-BUILTS
+            </Link>
+            <Link to="/review" className={navLinkClass(isReview)}>
+              REVIEW PC
+            </Link>
           </nav>
         </div>
 
@@ -63,22 +79,25 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
       {children}
 
       {/* Bottom Bar */}
-      {!isFilterOpen && !isCart && (
-        <div className="fixed bottom-0 left-0 w-full bg-white border-t border-black py-4 px-8 md:px-12 z-40">
-          <div className="max-w-6xl mx-auto flex justify-between items-center w-full">
-            <div className="w-1/4 text-left">
-              <span className="text-xs font-normal tracking-wide text-black uppercase">TOTAL: ₹{totalPrice.toLocaleString('en-IN')}</span>
+      {!isFilterOpen && !isCart && !isPreBuilts && !isReview && (
+        <div className="fixed bottom-0 left-0 w-full bg-white border-t border-black py-3.5 z-40">
+          <div className="w-full max-w-7xl mx-auto px-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+            <div className="justify-self-start">
+              <span className="font-sans text-xs font-bold uppercase tracking-wider tabular-nums text-black whitespace-nowrap">
+                TOTAL: ₹{totalPrice.toLocaleString('en-IN')}
+              </span>
             </div>
-            <div className="w-1/2 flex justify-center">
+
+            <div className="justify-self-center">
               {progress === 100 ? (
                 <button
                   onClick={handleProceedToCart}
-                  className="h-12 w-full max-w-xl border border-black bg-black text-white text-xs font-light uppercase tracking-[0.2em] hover:bg-white hover:text-black transition-colors duration-200 cursor-pointer"
+                  className="h-11 w-64 sm:w-72 flex items-center justify-center bg-black text-white text-xs font-bold uppercase tracking-[0.2em] hover:bg-gray-900 transition-colors cursor-pointer border border-black"
                 >
                   COMPLETE BUILD
                 </button>
               ) : (
-                <div className="relative h-12 w-full max-w-xl border border-black bg-white flex items-center justify-center overflow-hidden">
+                <div className="relative h-11 w-64 sm:w-72 border border-black bg-white flex items-center justify-center overflow-hidden">
                   {/* The Black Fill */}
                   <div
                     className="absolute top-0 left-0 h-full bg-black transition-all duration-500 ease-out"
@@ -92,8 +111,26 @@ export default function Layout({ children, build, progress, totalPrice, totalWat
                 </div>
               )}
             </div>
-            <div className="w-1/4 text-right">
-              <span className="text-xs font-normal tracking-wide text-black uppercase">EST. WATTAGE: {totalWattage} W</span>
+
+            <div className="justify-self-end flex flex-col lg:flex-row items-end lg:items-center gap-1 lg:gap-3">
+              {(errorCount > 0 || warningCount > 0) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/review')}
+                    title="View compatibility details"
+                    className="whitespace-nowrap font-sans text-xs font-bold uppercase tracking-wider text-black underline underline-offset-4 decoration-gray-400 hover:decoration-black transition-colors cursor-pointer"
+                  >
+                    {errorCount > 0
+                      ? `▲ ${errorCount} ${errorCount === 1 ? 'ISSUE' : 'ISSUES'}`
+                      : `! ${warningCount} WARN`}
+                  </button>
+                  <span className="hidden lg:inline text-gray-300 select-none">|</span>
+                </>
+              )}
+              <span className="whitespace-nowrap font-sans text-xs font-bold uppercase tracking-wider tabular-nums text-black">
+                EST. WATTAGE: {totalWattage} W
+              </span>
             </div>
           </div>
         </div>

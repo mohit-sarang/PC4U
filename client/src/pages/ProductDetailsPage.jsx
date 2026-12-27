@@ -1,6 +1,57 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
+
+const SPEC_LABELS = {
+  memoryType: 'MEMORY TYPE',
+  psuWattage: 'RATED WATTAGE',
+  supportedFormFactors: 'FORM FACTOR SUPPORT',
+  integratedGraphics: 'INTEGRATED GRAPHICS',
+  baseBoostClock: 'BASE / BOOST CLOCK',
+  m2Slots: 'M.2 SLOTS',
+  pcieGen: 'PCIE GEN',
+  recommendedPsuW: 'RECOMMENDED PSU',
+  supportedSockets: 'SUPPORTED SOCKETS',
+  caseType: 'CASE TYPE',
+};
+
+function formatSpecLabel(key) {
+  if (SPEC_LABELS[key]) return SPEC_LABELS[key];
+  return key.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
+}
+
+function formatSpecValue(key, value) {
+  if (typeof value === 'boolean') return value ? 'YES' : 'NO';
+  if (Array.isArray(value)) return value.join(' / ');
+  if (key === 'psuWattage' || key === 'recommendedPsuW') return `${value} W`;
+  return String(value);
+}
+
+function hasPopulatedSpecs(product) {
+  return Boolean(product?.specs && Object.keys(product.specs).length > 0);
+}
+
+function buildFallbackSpecs(product) {
+  if (!product) return {};
+  if (hasPopulatedSpecs(product)) return product.specs;
+  const fallback = {};
+  if (product.socketType) fallback.socket = product.socketType;
+  if (product.coreCount) {
+    fallback.cores = product.threadCount
+      ? `${product.coreCount} Cores (${product.threadCount} Threads)`
+      : `${product.coreCount} Cores`;
+  }
+  if (product.memoryType) fallback.memoryType = product.memoryType;
+  if (product.formFactor) fallback.formFactor = product.formFactor;
+  if (product.capacity) fallback.capacity = product.capacity;
+  if (product.speed) fallback.speed = product.speed;
+  if (product.vram) fallback.vram = product.vram;
+  if (product.type) fallback.type = product.type;
+  if (product.efficiencyRating) fallback.efficiency = product.efficiencyRating;
+  if (product.motherboardSupport) fallback.supportedFormFactors = product.motherboardSupport;
+  if (product.tdp || product.wattage) fallback.wattage = `${product.tdp || product.wattage} W`;
+  return fallback;
+}
 
 export default function ProductDetailsPage({ build = {}, setBuild }) {
   const { category: categoryParam, id } = useParams();
@@ -14,28 +65,44 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
   const category = categoryParam || location.state?.item?.category || (item && item.category) || Object.keys(build || {}).find(cat => (build[cat]?._id === id || build[cat]?.id === id));
   const slotInfo = BUILD_SLOTS.find(s => s.id === category);
 
-  // FALLBACK FETCH: If someone refreshes the page and loses the memory state, grab it from the DB
+  // Always resolve fresh component from API if missing or if specs are missing/empty
   useEffect(() => {
-    if (!item && id) {
-      const endpoint = category
-        ? `http://localhost:5000/api/hardware/${category}/${id}`
-        : `http://localhost:5000/api/hardware/item/${id}`;
+    if (!id) return;
+    if (item && hasPopulatedSpecs(item)) return;
 
-      fetch(endpoint)
-        .then(res => res.json())
-        .then(data => {
+    let isMounted = true;
+    const endpoint = category
+      ? `http://localhost:5000/api/hardware/${category}/${id}`
+      : `http://localhost:5000/api/hardware/item/${id}`;
+
+    fetch(endpoint)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (!isMounted) return;
+        if (data && (data._id || data.id)) {
           setItem(data);
-          setIsLoading(false);
-        })
-        .catch(err => {
-          console.error("Failed to fetch item:", err);
+        }
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch item:', err);
+        if (!isMounted) return;
+        setIsLoading(false);
+        if (!item) {
           if (category) {
             navigate(`/select/${category}`);
           } else {
             navigate('/');
           }
-        });
-    }
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, [category, id, item, navigate]);
 
   // Check if product is equipped in current build
@@ -134,21 +201,29 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
                 <span className="text-3xl font-black tracking-tighter text-black">₹{item.price.toLocaleString('en-IN')}</span>
               </div>
 
-              <h4 className="text-sm font-bold text-gray-500 tracking-widest uppercase mb-3 border-b border-gray-200 pb-2">Technical Specifications</h4>
+              <div className="border border-black bg-white mt-6">
+                <h4 className="text-sm font-black uppercase tracking-[0.1em] border-b border-black px-5 py-3 text-black">
+                  TECHNICAL SPECIFICATIONS
+                </h4>
 
-              <ul className="flex flex-col gap-2.5">
-                {/* Dynamically filtering out metadata keys to show specs */}
-                {Object.entries(item)
-                  .filter(([key]) => !['_id', 'name', 'brand', 'price', '__v', 'imageURL', 'createdAt', 'updatedAt', 'category'].includes(key))
-                  .map(([key, value]) => (
-                    <li key={key} className="flex justify-between border-b border-dashed border-gray-200 pb-1.5">
-                      <span className="text-xs md:text-sm text-gray-500 uppercase tracking-wider">{key.replace(/([A-Z])/g, ' $1')}</span>
-                      <span className="text-xs md:text-sm font-bold uppercase text-black text-right max-w-[60%]">
-                        {Array.isArray(value) ? value.join(' / ') : value}
+                <ul className="divide-y divide-gray-200">
+                  {Object.entries(buildFallbackSpecs(item)).map(([key, value]) => (
+                    <li key={key} className="flex justify-between items-center gap-4 px-5 py-3">
+                      <span className="font-mono text-xs font-bold text-gray-500 uppercase">
+                        {formatSpecLabel(key)}
+                      </span>
+                      <span className="font-sans text-sm font-bold text-black uppercase text-right max-w-[60%]">
+                        {formatSpecValue(key, value)}
                       </span>
                     </li>
                   ))}
-              </ul>
+                  {Object.keys(buildFallbackSpecs(item)).length === 0 && (
+                    <li className="px-5 py-3 font-mono text-xs font-bold text-gray-500 uppercase">
+                      NO SPECIFICATIONS RECORDED
+                    </li>
+                  )}
+                </ul>
+              </div>
             </div>
           </div>
 

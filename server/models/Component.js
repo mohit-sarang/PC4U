@@ -5,6 +5,8 @@ const baseComponentFields = {
   brand: { type: String, required: true },
   price: { type: Number, required: true },
   imageURL: { type: String, default: '' },
+  wattage: { type: Number, default: 0 },
+  specs: { type: mongoose.Schema.Types.Mixed, default: {} },
 };
 
 // 1. CPU
