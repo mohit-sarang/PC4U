@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -221,7 +222,7 @@ export default function ReviewPC({ build = {} }) {
     const snapshotKey = currentBuildKey;
 
     try {
-      const res = await fetch('http://localhost:5000/api/review-pc/audit', {
+      const res = await fetch(`${API_URL}/api/review-pc/audit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -265,7 +266,7 @@ export default function ReviewPC({ build = {} }) {
     setQuestionInput('');
 
     try {
-      const res = await fetch('http://localhost:5000/api/review-pc/ask', {
+      const res = await fetch(`${API_URL}/api/review-pc/ask`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

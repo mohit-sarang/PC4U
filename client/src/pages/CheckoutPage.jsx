@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
@@ -141,7 +142,7 @@ export default function CheckoutPage({ build }) {
           return acc;
         }, {});
 
-        const res = await fetch('http://localhost:5000/api/orders', {
+        const res = await fetch(`${API_URL}/api/orders`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

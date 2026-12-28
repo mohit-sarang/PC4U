@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
@@ -27,7 +28,7 @@ export default function SelectionPage({ build = {}, isFilterOpen, setIsFilterOpe
   useEffect(() => {
     let isMounted = true;
 
-    fetch(`http://localhost:5000/api/hardware/${category}`)
+    fetch(`${API_URL}/api/hardware/${category}`)
       .then(res => res.json())
       .then(data => {
         if (!isMounted) return;

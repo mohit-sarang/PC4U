@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
@@ -114,7 +115,7 @@ export function AuthProvider({ children }) {
     if (!storedToken) return;
 
     let isMounted = true;
-    fetch('http://localhost:5000/api/users/profile', {
+    fetch(`${API_URL}/api/users/profile`, {
       headers: { Authorization: `Bearer ${storedToken}` },
     })
       .then(async (res) => {
@@ -143,7 +144,7 @@ export function AuthProvider({ children }) {
   }, [logout, persistSession]);
 
   const login = async (email, password) => {
-    const res = await fetch('http://localhost:5000/api/auth/login', {
+    const res = await fetch(`${API_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -159,7 +160,7 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (name, email, password) => {
-    const res = await fetch('http://localhost:5000/api/auth/register', {
+    const res = await fetch(`${API_URL}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, email, password }),

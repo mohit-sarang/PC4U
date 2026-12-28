@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
@@ -56,7 +57,7 @@ export default function PreBuilts({ setBuild }) {
     let isMounted = true;
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-    fetch('http://localhost:5000/api/prebuilts', { headers })
+    fetch(`${API_URL}/api/prebuilts`, { headers })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -90,7 +91,7 @@ export default function PreBuilts({ setBuild }) {
     if (!isAuthenticated || !token) return;
 
     let isMounted = true;
-    fetch('http://localhost:5000/api/builds/saved', {
+    fetch(`${API_URL}/api/builds/saved`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => (res.ok ? res.json() : []))
@@ -153,7 +154,7 @@ export default function PreBuilts({ setBuild }) {
     });
 
     try {
-      const res = await fetch(`http://localhost:5000/api/prebuilts/${preBuiltId}/rate`, {
+      const res = await fetch(`${API_URL}/api/prebuilts/${preBuiltId}/rate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -204,7 +205,7 @@ export default function PreBuilts({ setBuild }) {
     });
 
     try {
-      const res = await fetch(`http://localhost:5000/api/prebuilts/${preBuiltId}`, {
+      const res = await fetch(`${API_URL}/api/prebuilts/${preBuiltId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -255,7 +256,7 @@ export default function PreBuilts({ setBuild }) {
 
     try {
       if (existingSavedId) {
-        const res = await fetch(`http://localhost:5000/api/builds/saved/${existingSavedId}`, {
+        const res = await fetch(`${API_URL}/api/builds/saved/${existingSavedId}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -270,7 +271,7 @@ export default function PreBuilts({ setBuild }) {
           }
         }
       } else {
-        const res = await fetch('http://localhost:5000/api/builds/saved', {
+        const res = await fetch(`${API_URL}/api/builds/saved`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

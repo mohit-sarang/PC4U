@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useEffect } from 'react';
 
 function formatCommentDate(dateStr) {
@@ -29,7 +30,7 @@ export default function CommentsSection({
     let isMounted = true;
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-    fetch(`http://localhost:5000/api/prebuilts/${buildId}/comments`, { headers })
+    fetch(`${API_URL}/api/prebuilts/${buildId}/comments`, { headers })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (!isMounted) return;
@@ -66,7 +67,7 @@ export default function CommentsSection({
     setError('');
 
     try {
-      const res = await fetch(`http://localhost:5000/api/prebuilts/${buildId}/comments`, {
+      const res = await fetch(`${API_URL}/api/prebuilts/${buildId}/comments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -100,7 +101,7 @@ export default function CommentsSection({
 
     try {
       const res = await fetch(
-        `http://localhost:5000/api/prebuilts/${buildId}/comments/${commentId}`,
+        `${API_URL}/api/prebuilts/${buildId}/comments/${commentId}`,
         {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },

@@ -25,7 +25,7 @@
 
   /* Universal smooth, interactive feel for all buttons & clickable controls */
   button,
-  [role="button"],
+  [role="button"]:not(g),
   input[type="button"],
   input[type="submit"],
   input[type="reset"] {
@@ -43,7 +43,7 @@
 
   /* Universal tactile press feel */
   button:active:not(:disabled),
-  [role="button"]:active:not([aria-disabled="true"]),
+  [role="button"]:not(g):active:not([aria-disabled="true"]),
   input[type="button"]:active:not(:disabled),
   input[type="submit"]:active:not(:disabled) {
     transform: scale(0.97);

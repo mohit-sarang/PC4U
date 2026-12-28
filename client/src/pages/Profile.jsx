@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useEffect } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
@@ -91,7 +92,7 @@ function getPartImage(part) {
     part?.images?.[0] ||
     '';
   if (!raw || typeof raw !== 'string') return '';
-  if (raw.startsWith('/')) return `http://localhost:5000${raw}`;
+  if (raw.startsWith('/')) return `${API_URL}${raw}`;
   return raw;
 }
 
@@ -144,10 +145,10 @@ export default function Profile({ setBuild }) {
     const headers = { Authorization: `Bearer ${token}` };
 
     Promise.all([
-      fetch('http://localhost:5000/api/builds/saved', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('http://localhost:5000/api/prebuilts/mine', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('http://localhost:5000/api/orders/my', { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch('http://localhost:5000/api/users/profile', { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${API_URL}/api/builds/saved`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${API_URL}/api/prebuilts/mine`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${API_URL}/api/orders/my`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${API_URL}/api/users/profile`, { headers }).then((r) => (r.ok ? r.json() : null)),
     ])
       .then(([buildsData, publishedData, ordersData, userData]) => {
         if (!isMounted) return;
@@ -208,7 +209,7 @@ export default function Profile({ setBuild }) {
 
   const handleDeleteBuild = async (id) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/builds/saved/${id}`, {
+      const res = await fetch(`${API_URL}/api/builds/saved/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -236,7 +237,7 @@ export default function Profile({ setBuild }) {
     });
 
     try {
-      const res = await fetch(`http://localhost:5000/api/prebuilts/${id}`, {
+      const res = await fetch(`${API_URL}/api/prebuilts/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -288,7 +289,7 @@ export default function Profile({ setBuild }) {
     setProfileSaving(true);
 
     try {
-      const res = await fetch('http://localhost:5000/api/users/profile', {
+      const res = await fetch(`${API_URL}/api/users/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -345,7 +346,7 @@ export default function Profile({ setBuild }) {
     setPasswordErrors({});
     setPasswordSaving(true);
     try {
-      const res = await fetch('http://localhost:5000/api/users/password', {
+      const res = await fetch(`${API_URL}/api/users/password`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

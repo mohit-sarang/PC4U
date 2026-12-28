@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth, clearAllBuildStorage } from './AuthContext.jsx';
@@ -294,7 +295,7 @@ export function BuildProvider({ children }) {
     Promise.all(
       entries.map(async ([slotId, item]) => {
         try {
-          const res = await fetch(`http://localhost:5000/api/hardware/${slotId}`);
+          const res = await fetch(`${API_URL}/api/hardware/${slotId}`);
           if (!res.ok) return null;
           const catalog = await res.json();
           if (!Array.isArray(catalog)) return null;

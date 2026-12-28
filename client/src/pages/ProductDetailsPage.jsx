@@ -1,3 +1,4 @@
+import { API_URL } from '../utils/api.js';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
@@ -73,8 +74,8 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
 
     let isMounted = true;
     const endpoint = category
-      ? `http://localhost:5000/api/hardware/${category}/${id}`
-      : `http://localhost:5000/api/hardware/item/${id}`;
+      ? `${API_URL}/api/hardware/${category}/${id}`
+      : `${API_URL}/api/hardware/item/${id}`;
 
     fetch(endpoint)
       .then((res) => {
