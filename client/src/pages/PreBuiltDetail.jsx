@@ -1,95 +1,16 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useBuild } from '../context/BuildContext.jsx';
+import AuthRequiredModal from '../components/AuthRequiredModal.jsx';
+import CommentsSection from '../components/CommentsSection.jsx';
+import FractionalStar from '../components/FractionalStar.jsx';
+import PartImage from '../components/PartImage.jsx';
 import {
-  SEED_PREBUILTS,
   normalizeBuild,
-  readSavedBuilds,
-  toggleSavedBuildInStorage,
+  normalizeComponentsForSavedBuild,
 } from '../data/prebuilts.js';
-
-const STARTER_COMMENTS = {
-  'seed-mono-entry': [
-    {
-      id: 'c-entry-1',
-      author: 'ROHAN',
-      text: 'Clean 1080p starter rig. The DDR4 B760 board keeps total cost super reasonable without cutting corners on Wi-Fi or VRM.',
-      createdAt: '2026-12-16T11:20:00Z',
-    },
-    {
-      id: 'c-entry-2',
-      author: 'KABIR',
-      text: 'Ran this exact CPU + RX 7600 combo in a 4000D Airflow—whisper quiet under load.',
-      createdAt: '2026-12-19T16:45:00Z',
-    },
-  ],
-  'seed-kinetic-sff': [
-    {
-      id: 'c-kinetic-1',
-      author: 'DEV',
-      text: '7800 XT + 7600X is the sweet spot for 1440p raster performance right now. Love the North Charcoal pairing.',
-      createdAt: '2026-12-19T08:15:00Z',
-    },
-  ],
-  'seed-monolith-1440p': [
-    {
-      id: 'c-mono-1',
-      author: 'ANANYA',
-      text: '7800X3D with the AK620 Zero Dark is dead silent and hits insane 1% lows in competitive titles.',
-      createdAt: '2026-12-21T14:10:00Z',
-    },
-    {
-      id: 'c-mono-2',
-      author: 'SIDDHARTH',
-      text: 'Swapped in a 2TB SN850X and haven’t looked back. Solid cable routing in the 4000D.',
-      createdAt: '2026-12-23T19:05:00Z',
-    },
-  ],
-  'seed-studio-core-x': [
-    {
-      id: 'c-studio-1',
-      author: 'MEERA',
-      text: '64GB Dominator Titanium + 14900K chews through 4K DaVinci Resolve timelines effortlessly.',
-      createdAt: '2026-12-23T10:30:00Z',
-    },
-  ],
-};
-
-function readUserRating(buildId) {
-  try {
-    const raw = localStorage.getItem(`pc4u_prebuilt_ratings_${buildId}`);
-    const val = raw ? Number(raw) : 0;
-    return val >= 1 && val <= 5 ? val : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function readComments(buildId) {
-  try {
-    const raw = localStorage.getItem(`pc4u_prebuilt_comments_${buildId}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // Ignore parse errors and fall back to starter comments
-  }
-  return STARTER_COMMENTS[buildId] || [];
-}
-
-function formatCommentDate(iso) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'RECENT';
-  return date.toLocaleDateString('en-IN', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-  }).toUpperCase();
-}
-
-const UNIFORM_BTN =
-  'bg-white text-black border border-black px-5 py-2.5 text-xs font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-colors cursor-pointer';
 
 export default function PreBuiltDetail({ setBuild }) {
   const { id } = useParams();
@@ -99,31 +20,36 @@ export default function PreBuiltDetail({ setBuild }) {
 function PreBuiltDetailContent({ id, setBuild }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { token, user, isAuthenticated } = useAuth();
+  const { activeSavedBuildId, setActiveSavedBuildId } = useBuild();
 
   const localPrebuilt = useMemo(() => {
     if (location.state?.prebuilt) {
       return normalizeBuild(location.state.prebuilt, 0);
     }
-    return SEED_PREBUILTS.find((b) => b.id === id) || null;
-  }, [id, location.state]);
+    return null;
+  }, [location.state]);
 
   const [fetchedPrebuilt, setFetchedPrebuilt] = useState(null);
   const [fetchDone, setFetchDone] = useState(Boolean(localPrebuilt));
-  const [savedBuilds, setSavedBuilds] = useState(() => readSavedBuilds());
+  const [savedByPreBuiltId, setSavedByPreBuiltId] = useState({});
+  const [isBookmarkPending, setIsBookmarkPending] = useState(false);
+  const [isRatingPending, setIsRatingPending] = useState(false);
+  const [rateError, setRateError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [authModalAction, setAuthModalAction] = useState(null);
+  const [pendingBuyBuild, setPendingBuyBuild] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  const [userRating, setUserRating] = useState(() => readUserRating(id));
   const [hoverRating, setHoverRating] = useState(0);
 
-  const [comments, setComments] = useState(() => readComments(id));
-  const [commentText, setCommentText] = useState('');
-
   useEffect(() => {
-    if (localPrebuilt) return;
-
     let isMounted = true;
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-    fetch(`http://localhost:5000/api/prebuilts/${id}`)
+    fetch(`http://localhost:5000/api/prebuilts/${id}`, { headers })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -143,47 +69,121 @@ function PreBuiltDetailContent({ id, setBuild }) {
     return () => {
       isMounted = false;
     };
-  }, [id, localPrebuilt]);
+  }, [id, token]);
 
-  const prebuilt = localPrebuilt || fetchedPrebuilt;
+  useEffect(() => {
+    if (!isAuthenticated || !token) return;
+
+    let isMounted = true;
+    fetch('http://localhost:5000/api/builds/saved', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!isMounted || !Array.isArray(data)) return;
+        const nextMap = {};
+        for (const item of data) {
+          if (item?.sourcePreBuiltId) {
+            nextMap[String(item.sourcePreBuiltId)] = String(item._id || item.id);
+          }
+        }
+        setSavedByPreBuiltId(nextMap);
+      })
+      .catch(() => {
+        // Ignore fetch errors silently
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated, token]);
+
+  const prebuilt = fetchedPrebuilt || localPrebuilt;
   const isLoading = !prebuilt && !fetchDone;
 
-  const isSaved = useMemo(
-    () => Boolean(prebuilt && savedBuilds.some((b) => String(b.id || b._id) === prebuilt.id)),
-    [prebuilt, savedBuilds]
-  );
+  const preBuiltId = prebuilt ? String(prebuilt._id || prebuilt.id) : '';
+  const isBookmarked = Boolean(isAuthenticated && token && preBuiltId && savedByPreBuiltId[preBuiltId]);
 
-  const { avgRating, ratingCount } = useMemo(() => {
-    if (!prebuilt) return { avgRating: '0.0', ratingCount: 0 };
-    const baseRating = prebuilt.rating || 4.5;
-    const baseCount = prebuilt.ratingCount || 12;
-    if (!userRating) {
-      return { avgRating: baseRating.toFixed(1), ratingCount: baseCount };
-    }
-    const totalCount = baseCount + 1;
-    const updatedAvg = (baseRating * baseCount + userRating) / totalCount;
-    return { avgRating: updatedAvg.toFixed(1), ratingCount: totalCount };
-  }, [prebuilt, userRating]);
+  const userRating = prebuilt?.userRating || 0;
+  const avgRating = (prebuilt?.averageRating ?? prebuilt?.rating ?? 0).toFixed(1);
+  const ratingCount = prebuilt?.ratingCount || 0;
 
   const handleBuyPC = () => {
     if (!prebuilt) return;
+    if (!user) {
+      setPendingBuyBuild(prebuilt);
+      setAuthModalAction('checkout');
+      return;
+    }
     const components = prebuilt.components || {};
     setBuild(components);
-    const selectedItems = Object.values(components).filter(
-      (item) => item !== null && item !== undefined
-    );
-    try {
-      localStorage.setItem('pc4u_build', JSON.stringify(components));
-      localStorage.setItem('pc4u_cart', JSON.stringify(selectedItems));
-    } catch (err) {
-      console.error('Failed to sync build/cart to localStorage', err);
-    }
     navigate('/checkout', { state: { from: 'prebuilts', prebuiltName: prebuilt.name } });
   };
 
-  const handleToggleSave = () => {
+  const handleToggleSave = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     if (!prebuilt) return;
-    setSavedBuilds(toggleSavedBuildInStorage(prebuilt));
+
+    if (!user) {
+      setAuthModalAction('save');
+      return;
+    }
+
+    if (isBookmarkPending) return;
+    setIsBookmarkPending(true);
+
+    const existingSavedId = savedByPreBuiltId[preBuiltId];
+
+    try {
+      if (existingSavedId) {
+        const res = await fetch(`http://localhost:5000/api/builds/saved/${existingSavedId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          setSavedByPreBuiltId((prev) => {
+            const next = { ...prev };
+            delete next[preBuiltId];
+            return next;
+          });
+          if (activeSavedBuildId && String(activeSavedBuildId) === String(existingSavedId)) {
+            setActiveSavedBuildId(null);
+          }
+        }
+      } else {
+        const res = await fetch('http://localhost:5000/api/builds/saved', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: prebuilt.name,
+            components: normalizeComponentsForSavedBuild(prebuilt.components),
+            totalPrice: prebuilt.totalPrice,
+            estimatedWattage: prebuilt.totalWattage,
+            sourcePreBuiltId: preBuiltId,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const newId = data?._id || data?.build?._id || data?.savedBuild?._id;
+          if (newId) {
+            setSavedByPreBuiltId((prev) => ({
+              ...prev,
+              [preBuiltId]: String(newId),
+            }));
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Failed to toggle saved build:', err);
+    } finally {
+      setIsBookmarkPending(false);
+    }
   };
 
   const handleSavePDF = () => {
@@ -221,52 +221,75 @@ function PreBuiltDetailContent({ id, setBuild }) {
     }
   };
 
+  const handleDeletePublishedBuild = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!user || !token || isDeleting || !preBuiltId) return;
+
+    setIsDeleting(true);
+    setDeleteError('');
+
+    try {
+      const res = await fetch(`http://localhost:5000/api/prebuilts/${preBuiltId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || 'Failed to delete build.');
+      }
+      navigate('/prebuilts', { replace: true });
+    } catch (err) {
+      setDeleteError(err?.message || 'Failed to delete build.');
+      setIsDeleting(false);
+      setConfirmDelete(false);
+    }
+  };
+
   const handleCustomize = () => {
     if (!prebuilt) return;
     setBuild(prebuilt.components || {});
     navigate('/');
   };
 
-  const handleRate = (star) => {
-    setUserRating(star);
-    try {
-      localStorage.setItem(`pc4u_prebuilt_ratings_${id}`, String(star));
-    } catch (err) {
-      console.error('Failed to save rating', err);
+  const handleRate = async (star) => {
+    if (!user) {
+      setAuthModalAction('rate');
+      return;
     }
-  };
+    if (!prebuilt || isRatingPending) return;
 
-  const handlePostComment = (e) => {
-    e.preventDefault();
-    const trimmed = commentText.trim();
-    if (!trimmed) return;
-
-    const newComment = {
-      id: `comment-${Date.now()}`,
-      author: 'MOHIT',
-      isOwn: true,
-      text: trimmed,
-      createdAt: new Date().toISOString(),
-    };
-
-    const nextComments = [newComment, ...comments];
-    setComments(nextComments);
-    setCommentText('');
-
+    setIsRatingPending(true);
+    setRateError('');
     try {
-      localStorage.setItem(`pc4u_prebuilt_comments_${id}`, JSON.stringify(nextComments));
-    } catch (err) {
-      console.error('Failed to save comment', err);
-    }
-  };
+      const res = await fetch(`http://localhost:5000/api/prebuilts/${preBuiltId}/rate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ value: star }),
+      });
 
-  const handleDeleteComment = (commentId) => {
-    const updatedComments = comments.filter((c) => c.id !== commentId);
-    setComments(updatedComments);
-    try {
-      localStorage.setItem(`pc4u_prebuilt_comments_${id}`, JSON.stringify(updatedComments));
-    } catch (err) {
-      console.error('Failed to delete comment', err);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || 'Failed to rate.');
+      }
+
+      setFetchedPrebuilt((prev) => {
+        const base = prev || prebuilt;
+        return {
+          ...base,
+          averageRating: typeof data.averageRating === 'number' ? data.averageRating : base.averageRating,
+          rating: typeof data.averageRating === 'number' ? data.averageRating : base.rating,
+          ratingCount: typeof data.ratingCount === 'number' ? data.ratingCount : base.ratingCount,
+          userRating: typeof data.userRating === 'number' ? data.userRating : star,
+        };
+      });
+    } catch {
+      setRateError('Failed to rate.');
+    } finally {
+      setIsRatingPending(false);
     }
   };
 
@@ -312,10 +335,10 @@ function PreBuiltDetailContent({ id, setBuild }) {
     );
   }
 
-  const activeStar = hoverRating || userRating;
+  const displayRating = hoverRating || Number(prebuilt.averageRating || 0);
 
   return (
-    <main className="w-full max-w-5xl mx-auto px-6 pt-8 pb-16 bg-white text-black print:max-w-none print:p-0">
+    <main className="w-full max-w-5xl mx-auto px-6 pt-8 pb-16 bg-white text-black print:max-w-none print:p-0 print:bg-white print:text-black">
       {/* TOP BACK NAVIGATION */}
       <button
         onClick={() => navigate('/prebuilts')}
@@ -344,13 +367,55 @@ function PreBuiltDetailContent({ id, setBuild }) {
           <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight leading-none text-black">
             {prebuilt.name}
           </h1>
-          <div className="flex items-center gap-3 font-mono text-xs font-bold tracking-wider">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-xs font-bold tracking-wider min-w-0">
             <span className="text-gray-500">
               by {String(prebuilt.builder).toUpperCase()}
             </span>
             <span className="text-black tabular-nums">
               ★ {avgRating} ({ratingCount} RATINGS)
             </span>
+            {Boolean(user && prebuilt.isOwner) && (
+              <span className="inline-flex items-center gap-2">
+                {confirmDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={handleDeletePublishedBuild}
+                      className="text-[10px] font-black uppercase tracking-normal text-black underline whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      {isDeleting ? 'DELETING...' : 'CONFIRM'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setConfirmDelete(false);
+                      }}
+                      className="text-[10px] font-bold uppercase tracking-normal text-gray-400 hover:text-black whitespace-nowrap cursor-pointer"
+                    >
+                      CANCEL
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setConfirmDelete(true);
+                    }}
+                    className="text-[10px] font-bold uppercase tracking-normal text-gray-400 hover:text-black whitespace-nowrap cursor-pointer"
+                  >
+                    DELETE
+                  </button>
+                )}
+                {deleteError && (
+                  <span className="text-[10px] font-mono text-black">▲ {deleteError}</span>
+                )}
+              </span>
+            )}
           </div>
         </div>
 
@@ -369,15 +434,18 @@ function PreBuiltDetailContent({ id, setBuild }) {
         <div className="inline-flex border border-black divide-x divide-black bg-white">
           <button
             onClick={handleToggleSave}
-            title={isSaved ? 'Saved to Builds' : 'Save Build'}
-            aria-label="Save Build"
-            className="w-11 h-11 flex items-center justify-center bg-white text-black hover:bg-black hover:text-white transition-colors cursor-pointer"
+            disabled={isBookmarkPending}
+            title={isBookmarked ? 'Remove from Saved Builds' : 'Save to Profile'}
+            aria-label={isBookmarked ? 'Remove from Saved Builds' : 'Save to Profile'}
+            className={`w-11 h-11 flex items-center justify-center bg-white text-black hover:bg-black hover:text-white transition-colors cursor-pointer ${
+              isBookmarkPending ? 'opacity-50' : ''
+            }`}
           >
             <svg
               width="18"
               height="18"
               viewBox="0 0 24 24"
-              fill={isSaved ? 'currentColor' : 'none'}
+              fill={isBookmarked ? 'currentColor' : 'none'}
               stroke="currentColor"
               strokeWidth="1.75"
               strokeLinecap="square"
@@ -484,9 +552,9 @@ function PreBuiltDetailContent({ id, setBuild }) {
       </div>
 
       {/* FULL 8-COMPONENT SPEC BREAKDOWN (PRINT-SAFE) */}
-      <section className="border border-black bg-white mt-6">
-        <div className="px-6 py-3 border-b border-black flex justify-between items-center bg-white">
-          <span className="text-xs font-bold uppercase tracking-widest text-black">
+      <section className="border border-black bg-white mt-6 print:border-black print:bg-white">
+        <div className="px-6 py-3 border-b border-black flex justify-between items-center bg-white print:border-black print:bg-white">
+          <span className="text-xs font-bold uppercase tracking-widest text-black print:text-black">
             COMPONENT SPECIFICATION
           </span>
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-gray-500">
@@ -494,7 +562,7 @@ function PreBuiltDetailContent({ id, setBuild }) {
           </span>
         </div>
 
-        <div className="divide-y divide-black">
+        <div className="divide-y divide-black print:divide-black">
           {BUILD_SLOTS.map((slot) => {
             const item = prebuilt.components?.[slot.id];
             const slotLabel = slot.id === 'ram' ? 'RAM' : slot.name;
@@ -502,35 +570,29 @@ function PreBuiltDetailContent({ id, setBuild }) {
             return (
               <div
                 key={slot.id}
-                className="px-6 py-4 flex items-center justify-between gap-4 bg-white"
+                className="px-6 py-4 flex items-center justify-between gap-4 bg-white print:bg-white"
               >
                 <div className="flex items-center gap-5 min-w-0">
                   <div className="w-16 h-16 border border-gray-300 p-1.5 flex items-center justify-center bg-white shrink-0">
-                    {item?.imageURL ? (
-                      <img
-                        src={item.imageURL}
-                        alt={`${item.brand} ${item.name}`}
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <span className="text-[10px] font-mono font-bold text-gray-400">
-                        N/A
-                      </span>
-                    )}
+                    <PartImage
+                      src={item?.imageURL}
+                      alt={item ? `${item.brand} ${item.name}` : slotLabel}
+                      className="w-full h-full object-contain"
+                    />
                   </div>
 
                   <div className="flex flex-col min-w-0">
                     <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
                       {slotLabel}
                     </span>
-                    <span className="text-sm md:text-base font-black text-black uppercase break-words">
+                    <span className="text-sm md:text-base font-black text-black uppercase break-words print:text-black">
                       {item ? `${item.brand} ${item.name}` : 'UNASSIGNED'}
                     </span>
                   </div>
                 </div>
 
                 <div className="shrink-0 text-right">
-                  <span className="font-mono text-sm md:text-base font-bold text-black tabular-nums">
+                  <span className="font-mono text-sm md:text-base font-bold text-black tabular-nums print:text-black">
                     {item ? `₹${item.price.toLocaleString('en-IN')}` : '—'}
                   </span>
                 </div>
@@ -539,11 +601,11 @@ function PreBuiltDetailContent({ id, setBuild }) {
           })}
         </div>
 
-        <div className="px-6 py-4 border-t-2 border-black flex flex-wrap justify-between items-center gap-4 bg-white">
+        <div className="px-6 py-4 border-t-2 border-black flex flex-wrap justify-between items-center gap-4 bg-white print:border-black print:bg-white">
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-gray-500 tabular-nums">
             EST. WATTAGE: {prebuilt.totalWattage} W
           </span>
-          <span className="text-lg font-black uppercase tracking-tight text-black tabular-nums">
+          <span className="text-lg font-black uppercase tracking-tight text-black tabular-nums print:text-black">
             TOTAL: ₹{prebuilt.totalPrice.toLocaleString('en-IN')}
           </span>
         </div>
@@ -557,7 +619,11 @@ function PreBuiltDetailContent({ id, setBuild }) {
               RATE THIS BUILD
             </h2>
             <p className="font-mono text-xs text-gray-500 uppercase">
-              {userRating ? `YOUR RATING: ${userRating}/5` : 'SELECT 1 TO 5 STARS'}
+              {rateError
+                ? `▲ ${rateError}`
+                : userRating
+                  ? `YOUR RATING: ${userRating}/5`
+                  : 'SELECT 1 TO 5 STARS'}
             </p>
           </div>
 
@@ -566,17 +632,21 @@ function PreBuiltDetailContent({ id, setBuild }) {
             onMouseLeave={() => setHoverRating(0)}
           >
             {[1, 2, 3, 4, 5].map((star) => {
-              const filled = star <= activeStar;
+              const fillPercent = Math.max(
+                0,
+                Math.min(100, (displayRating - (star - 1)) * 100)
+              );
               return (
                 <button
                   key={star}
                   type="button"
+                  disabled={isRatingPending}
                   onClick={() => handleRate(star)}
                   onMouseEnter={() => setHoverRating(star)}
                   aria-label={`Rate ${star} out of 5`}
-                  className="text-2xl leading-none text-black bg-white border border-black w-10 h-10 flex items-center justify-center hover:bg-black hover:text-white transition-colors cursor-pointer"
+                  className="bg-white border border-black w-10 h-10 flex items-center justify-center hover:border-black transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {filled ? '★' : '☆'}
+                  <FractionalStar fillPercent={fillPercent} className="w-5 h-5" />
                 </button>
               );
             })}
@@ -586,87 +656,65 @@ function PreBuiltDetailContent({ id, setBuild }) {
 
       {/* COMMENTS FEED */}
       <section className="border border-black p-6 mt-6 bg-white print:hidden">
-        <h2 className="text-xs font-bold uppercase tracking-widest border-b border-black pb-3 mb-4 text-black tabular-nums">
-          COMMENTS [{comments.length}]
-        </h2>
-
-        <form onSubmit={handlePostComment} className="mb-6">
-          <textarea
-            rows={3}
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            placeholder="SHARE YOUR THOUGHTS ON THIS BUILD..."
-            className="border border-black p-3 w-full text-sm text-black placeholder:text-gray-400 placeholder:font-mono placeholder:text-xs focus:outline-none bg-white resize-y"
-          />
-          <div className="mt-3 flex justify-end">
-            <button type="submit" className={UNIFORM_BTN}>
-              POST COMMENT
-            </button>
-          </div>
-        </form>
-
-        {comments.length === 0 ? (
-          <p className="font-mono text-xs text-gray-500 uppercase py-4">
-            NO COMMENTS YET. BE THE FIRST TO COMMENT.
-          </p>
-        ) : (
-          <div>
-            {comments.map((comment) => {
-              const isOwnComment =
-                comment.isOwn === true || comment.author?.toUpperCase() === 'MOHIT';
-
-              return (
-                <div
-                  key={comment.id}
-                  className="border-b border-dotted border-gray-300 py-4 last:border-b-0"
-                >
-                  <div className="flex justify-between items-center gap-4 mb-1.5">
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-black uppercase tracking-wider text-black">
-                        {String(comment.author).toUpperCase()}
-                      </span>
-                      <span className="font-mono text-[11px] text-gray-500 uppercase">
-                        {formatCommentDate(comment.createdAt)}
-                      </span>
-                    </div>
-
-                    {isOwnComment && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteComment(comment.id)}
-                        title="Delete comment"
-                        aria-label="Delete comment"
-                        className="text-gray-400 hover:text-black transition-colors cursor-pointer p-1"
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.75"
-                          strokeLinecap="square"
-                          strokeLinejoin="miter"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 6h18" />
-                          <path d="M8 6V4h8v2" />
-                          <path d="M19 6v14H5V6" />
-                          <line x1="10" y1="11" x2="10" y2="17" />
-                          <line x1="14" y1="11" x2="14" y2="17" />
-                        </svg>
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-sm text-black leading-relaxed">
-                    {comment.text}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <CommentsSection
+          buildId={preBuiltId}
+          token={token}
+          user={user}
+          onAuthRequired={() => setAuthModalAction('comment')}
+        />
       </section>
+      <AuthRequiredModal
+        isOpen={Boolean(authModalAction)}
+        message={
+          authModalAction === 'checkout'
+            ? "You can't buy a PC without signing in."
+            : authModalAction === 'rate'
+              ? "You can't rate a build without signing in."
+              : authModalAction === 'comment'
+                ? "You can't comment on a build without signing in."
+                : "You can't save a build without signing in."
+        }
+        onClose={() => {
+          setAuthModalAction(null);
+          setPendingBuyBuild(null);
+        }}
+        onSignIn={() => {
+          const action = authModalAction;
+          const targetBuild = pendingBuyBuild;
+          setAuthModalAction(null);
+          setPendingBuyBuild(null);
+          if (action === 'checkout') {
+            navigate('/login', {
+              state: {
+                from: { pathname: '/checkout' },
+                pendingPreBuilt: targetBuild,
+                message: 'Sign in to complete your order.',
+              },
+            });
+          } else if (action === 'rate') {
+            navigate('/login', {
+              state: {
+                from: location,
+                message: 'Sign in to rate builds.',
+              },
+            });
+          } else if (action === 'comment') {
+            navigate('/login', {
+              state: {
+                from: location,
+                message: 'Sign in to comment on builds.',
+              },
+            });
+          } else {
+            navigate('/login', {
+              state: {
+                from: location,
+                message: 'Sign in to save builds to your profile.',
+              },
+            });
+          }
+        }}
+      />
     </main>
   );
 }

@@ -3,6 +3,12 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body {
+    background-color: #ffffff;
+    color: #000000;
+  }
+
   body {
     @apply bg-white text-black font-sans antialiased overflow-x-clip;
   }

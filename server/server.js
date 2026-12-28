@@ -4,6 +4,7 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const helmet = require('helmet');
 
 // Import all schemas
 const { CPU, Motherboard, RAM, Storage, GPU, PSU, Cooler, Case } = require('./models/Component');
@@ -12,15 +13,40 @@ const buildRoutes = require('./routes/buildRoutes');
 const authRoutes = require('./routes/authRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const userRoutes = require('./routes/userRoutes');
+const prebuiltRoutes = require('./routes/prebuiltRoutes');
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+if (process.env.NODE_ENV !== 'production') {
+  allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
+}
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      const err = new Error('Not allowed by CORS');
+      err.status = 403;
+      return callback(err);
+    },
+  })
+);
+app.use(express.json({ limit: '100kb' }));
 app.use('/api/review-pc', reviewRoutes);
 app.use('/api/builds', buildRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/prebuilts', prebuiltRoutes);
 
 const dbURI = process.env.MONGODB_URI;
 
@@ -649,6 +675,27 @@ app.get('/api/hardware/:category', async (req, res) => {
     console.error('Database query error:', error);
     res.status(500).json({ error: 'Failed to fetch hardware from databanks.' });
   }
+});
+
+// Global 4-arg error handler
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, _next) => {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Invalid JSON payload.' });
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Request payload too large.' });
+  }
+  if (err?.name === 'CastError') {
+    return res.status(400).json({ message: 'Invalid identifier.' });
+  }
+  console.error('Unhandled Server Error:', err);
+  const status = err?.status || 500;
+  const message =
+    process.env.NODE_ENV === 'production'
+      ? 'Something went wrong.'
+      : err?.message || 'Something went wrong.';
+  return res.status(status).json({ message });
 });
 
 const PORT = process.env.PORT || 5000;

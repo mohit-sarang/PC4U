@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants';
 import { checkBuildCompatibility } from '../utils/compatibility.js';
-import { SAVED_BUILDS_KEY, readSavedBuilds } from '../data/prebuilts.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useBuild } from '../context/BuildContext.jsx';
+import AuthRequiredModal from '../components/AuthRequiredModal.jsx';
 
 export default function FinalSummary({ build, totalPrice, totalWattage }) {
   const navigate = useNavigate();
-  const { token, isAuthenticated, user } = useAuth();
+  const location = useLocation();
+  const { token, user } = useAuth();
+  const isSignedIn = Boolean(user);
+  const isAuthenticated = Boolean(user && token);
   const {
     activeBuildName,
     setActiveBuildName,
@@ -28,6 +31,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
   const [saveState, setSaveState] = useState('idle');
   const [publishState, setPublishState] = useState('idle');
   const [publishedBuildId, setPublishedBuildId] = useState(null);
+  const [authModalAction, setAuthModalAction] = useState(null);
 
   useEffect(() => {
     const updateScale = () => {
@@ -67,8 +71,8 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
   };
 
   const handleSave = async () => {
-    if (!isAuthenticated || !token) {
-      setNameError('Sign in to save builds to your Profile.');
+    if (!isSignedIn) {
+      setAuthModalAction('save');
       return;
     }
 
@@ -134,24 +138,6 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
       const data = await res.json().catch(() => ({}));
       const newId = data?._id || data?.build?._id || data?.savedBuild?._id || null;
       setActiveSavedBuildId(newId ? String(newId) : null);
-
-      const savedEntry = {
-        id: String(newId || `saved-${Date.now()}`),
-        name: trimmedName,
-        builder: user?.name || 'MOHIT',
-        rating: 5.0,
-        ratingCount: 1,
-        components: selectedItems,
-        totalPrice,
-        totalWattage,
-        publishedAt: new Date().toISOString(),
-      };
-      try {
-        const existing = readSavedBuilds();
-        localStorage.setItem(SAVED_BUILDS_KEY, JSON.stringify([savedEntry, ...existing]));
-      } catch {
-        // Ignore localStorage write errors
-      }
       setSaveState('saved');
     } catch (err) {
       setSaveState('idle');
@@ -160,9 +146,16 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
   };
 
   const handlePublish = async () => {
+    if (!isSignedIn) {
+      setAuthModalAction('publish');
+      return;
+    }
+
+    if (publishState === 'publishing') return;
+
     const trimmedName = activeBuildName.trim();
     if (!trimmedName) {
-      setNameError('Enter a build name before publishing.');
+      setNameError('Enter a build name to publish.');
       nameInputRef.current?.focus();
       return;
     }
@@ -173,6 +166,11 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
         acc[slotId] = item;
         return acc;
       }, {});
+
+    if (Object.keys(selectedItems).length === 0) {
+      setNameError('Select at least one component before publishing.');
+      return;
+    }
 
     const payload = {
       name: trimmedName,
@@ -189,14 +187,16 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
     try {
       const res = await fetch('http://localhost:5000/api/prebuilts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.error || `Failed to publish (HTTP ${res.status}).`);
-      }
       const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || `Failed to publish (HTTP ${res.status}).`);
+      }
       setPublishedBuildId(data?.id || data?._id || null);
       setPublishState('published');
     } catch (err) {
@@ -205,11 +205,20 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
     }
   };
 
+  const handleProceedToCheckout = (e) => {
+    if (!isSignedIn) {
+      e.preventDefault();
+      setAuthModalAction('checkout');
+      return;
+    }
+    navigate('/checkout');
+  };
+
   return (
     <main className="w-full md:h-[calc(100vh-64px)] md:overflow-hidden grid grid-cols-1 md:grid-cols-[1.15fr_1fr] print:block print:h-auto print:overflow-visible print:w-full print:max-w-none print:p-0 print:m-0 bg-white text-black">
 
       {/* LEFT HALF: STUDIO PAPER STAGE */}
-      <div className="bg-[#F6F6F6] border-b md:border-b-0 md:border-r border-gray-200 h-full min-h-0 flex items-center justify-center p-6 md:p-8 print:bg-white print:border-0 print:p-0">
+      <div className="bg-[#F6F6F6] border-b md:border-b-0 md:border-r border-gray-200 h-full min-h-0 flex items-center justify-center p-4 sm:p-6 md:p-8 overflow-x-auto md:overflow-x-visible print:bg-white print:border-0 print:p-0">
         <div
           ref={stageRef}
           className="w-full h-full min-h-0 flex items-center justify-center print:block print:h-auto print:w-auto"
@@ -226,7 +235,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
               {/* PRINT-FRIENDLY MANIFEST CONTAINER (PHYSICAL A4 ASPECT RATIO — INTERNALS UNTOUCHED) */}
               <div
                 id="printable-receipt"
-                className="w-full max-w-2xl min-h-[842px] border border-black p-8 flex flex-col bg-white print:w-[794px] print:max-w-[794px] print:min-h-[842px] print:p-8 print:flex print:flex-col print:border print:border-black print:bg-white print:mx-auto"
+                className="w-full max-w-2xl min-h-[842px] border border-black p-8 flex flex-col bg-white text-black print:w-[794px] print:max-w-[794px] print:min-h-[842px] print:p-8 print:flex print:flex-col print:border print:border-black print:bg-white print:mx-auto"
               >
 
                 {/* ELEMENT 1: TOP HEADER (CAP-HEIGHT ALIGNMENT, STRICT DOM ORDER) */}
@@ -236,7 +245,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
                   </h1>
                   <div className="text-right flex flex-col font-mono text-xs font-bold text-black uppercase tracking-widest leading-tight mt-1 print:text-right print:flex print:flex-col">
                     <span>ID: {buildId}</span>
-                    <span>BUILDER: MOHIT</span>
+                    <span>BUILDER: {user?.name?.toUpperCase() || 'GUEST'}</span>
                     <span>DATE: {date}</span>
                   </div>
                 </div>
@@ -299,7 +308,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
       </div>
 
       {/* RIGHT HALF: CLEAN WHITE ACTION PANEL */}
-      <div className="bg-white h-full flex items-center justify-center px-8 md:px-14 py-8 print:hidden">
+      <div className="bg-white h-full flex items-center justify-center px-5 sm:px-8 md:px-14 py-6 md:py-8 print:hidden">
         <div className="w-full max-w-[480px] flex flex-col tracking-normal">
           {/* TOP BACK ACTION */}
           <button
@@ -348,7 +357,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
                 if (publishState === 'published') setPublishState('idle');
               }}
               placeholder="Enter build name"
-              className="w-full h-12 px-4 border border-black bg-white text-base font-medium text-black placeholder:text-gray-400 tracking-normal focus:outline-none"
+              className="w-full h-12 px-4 border border-black focus:border-black bg-white text-base font-medium text-black placeholder:text-gray-400 tracking-normal focus:outline-none"
             />
             {nameError ? (
               <p className="mt-2 text-xs font-mono text-black tracking-normal">
@@ -371,7 +380,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
               </div>
             ) : publishState === 'published' ? (
               <div className="mt-2 text-xs font-mono text-gray-600 tracking-normal flex items-center justify-between">
-                <span>Published to Pre-Builts.</span>
+                <span>Published.</span>
                 <button
                   type="button"
                   onClick={() => navigate(publishedBuildId ? `/prebuilts/${publishedBuildId}` : '/prebuilts')}
@@ -387,14 +396,22 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
 
           {/* PRIMARY & SECONDARY ACTION STACK */}
           <button
-            onClick={() => navigate('/checkout')}
+            type="button"
+            onClick={handleProceedToCheckout}
             className="w-full h-12 bg-white text-black border border-black text-sm font-black uppercase tracking-normal hover:bg-black hover:text-white transition-colors cursor-pointer flex items-center justify-center"
           >
             PROCEED TO CHECKOUT
           </button>
 
           <button
-            onClick={() => navigate('/review')}
+            type="button"
+            onClick={() => {
+              if (!isSignedIn) {
+                setAuthModalAction('review');
+                return;
+              }
+              navigate('/review');
+            }}
             className="mt-3 w-full h-12 px-4 bg-white text-black border border-black text-sm font-black uppercase tracking-normal hover:bg-black hover:text-white transition-colors cursor-pointer flex items-center justify-center"
           >
             {errorCount > 0
@@ -402,13 +419,22 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
               : 'REVIEW PC'}
           </button>
 
-          <div className="grid grid-cols-3 gap-3 mt-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-3">
             <button
               type="button"
               onClick={handleSave}
               disabled={saveState === 'saving' || saveState === 'removing'}
-              title={isSaved ? 'Remove from Saved Builds' : 'Save build to your Profile'}
-              className="h-12 w-full px-2 bg-white text-black border border-black text-sm font-black uppercase tracking-normal whitespace-nowrap hover:bg-black hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              title={
+                !isAuthenticated
+                  ? 'Sign in to save builds to your Profile'
+                  : isSaved
+                    ? 'Remove from Saved Builds'
+                    : 'Save build to your Profile'
+              }
+              className={`h-12 w-full px-1.5 sm:px-2 bg-white border text-xs sm:text-sm font-black uppercase tracking-normal whitespace-nowrap transition-colors cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 disabled:opacity-50 ${!isAuthenticated
+                ? 'text-gray-400 border-gray-300 hover:border-black hover:text-black'
+                : 'text-black border-black hover:bg-black hover:text-white'
+                }`}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -438,7 +464,7 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
               type="button"
               onClick={handlePrint}
               title="Export A4 PDF Summary"
-              className="h-12 w-full px-2 bg-white text-black border border-black text-sm font-black uppercase tracking-normal whitespace-nowrap hover:bg-black hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="h-12 w-full px-1.5 sm:px-2 bg-white text-black border border-black text-xs sm:text-sm font-black uppercase tracking-normal whitespace-nowrap hover:bg-black hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -462,8 +488,11 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
               type="button"
               onClick={handlePublish}
               disabled={publishState === 'publishing'}
-              title="Publish build to Pre-Builts"
-              className="h-12 w-full px-2 bg-white text-black border border-black text-sm font-black uppercase tracking-normal whitespace-nowrap hover:bg-black hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              title={!isAuthenticated ? 'Sign in to publish your build' : 'Publish build to Pre-Builts'}
+              className={`h-12 w-full px-1.5 sm:px-2 bg-white border text-xs sm:text-sm font-black uppercase tracking-normal whitespace-nowrap transition-colors cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 disabled:opacity-50 ${!isAuthenticated
+                ? 'text-gray-400 border-gray-300 hover:border-black hover:text-black'
+                : 'text-black border-black hover:bg-black hover:text-white'
+                }`}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -494,6 +523,41 @@ export default function FinalSummary({ build, totalPrice, totalWattage }) {
         </div>
       </div>
 
+      <AuthRequiredModal
+        isOpen={Boolean(authModalAction)}
+        message={
+          authModalAction === 'publish'
+            ? "You can't publish a build without signing in."
+            : authModalAction === 'checkout'
+              ? "You can't proceed to checkout without signing in."
+              : authModalAction === 'review'
+                ? "You can't access Review PC without signing in."
+                : "You can't save a build without signing in."
+        }
+        onClose={() => setAuthModalAction(null)}
+        onSignIn={() => {
+          const action = authModalAction;
+          setAuthModalAction(null);
+          navigate('/login', {
+            state: {
+              from:
+                action === 'checkout'
+                  ? { pathname: '/checkout' }
+                  : action === 'review'
+                    ? { pathname: '/review' }
+                    : location,
+              message:
+                action === 'publish'
+                  ? 'Sign in to publish your build.'
+                  : action === 'checkout'
+                    ? 'Sign in to complete your order.'
+                    : action === 'review'
+                      ? 'Sign in to review your build.'
+                      : 'Sign in to save builds to your profile.',
+            },
+          });
+        }}
+      />
     </main>
   );
 }

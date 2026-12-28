@@ -1,5 +1,9 @@
 const express = require('express');
 const { GoogleGenAI, Type } = require('@google/genai');
+const auth = require('../middleware/auth');
+const { aiReviewLimiter } = require('../middleware/rateLimiters');
+
+const GEMINI_TIMEOUT_MS = 22000;
 
 const router = express.Router();
 
@@ -84,6 +88,26 @@ function isRetryableBusyError(err) {
   );
 }
 
+async function generateWithTimeout(ai, model, requestOptions) {
+  let timeoutId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      const err = new Error('Gemini request timed out.');
+      err.code = 'GEMINI_TIMEOUT';
+      reject(err);
+    }, GEMINI_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([
+      ai.models.generateContent({ model, ...requestOptions }),
+      timeoutPromise,
+    ]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function generateWithFallback(ai, requestOptions) {
   let lastError = null;
   let allBusy = true;
@@ -91,10 +115,7 @@ async function generateWithFallback(ai, requestOptions) {
   for (let i = 0; i < MODEL_CHAIN.length; i += 1) {
     const model = MODEL_CHAIN[i];
     try {
-      const response = await ai.models.generateContent({
-        model,
-        ...requestOptions,
-      });
+      const response = await generateWithTimeout(ai, model, requestOptions);
       return { response, modelUsed: model };
     } catch (err) {
       lastError = err;
@@ -257,11 +278,19 @@ function buildLocalFallbackAnswer(build = {}, compatibility = {}) {
   return summaryParts.join('\n');
 }
 
-router.post('/audit', async (req, res) => {
+router.post('/audit', auth, aiReviewLimiter, async (req, res) => {
+  if (!req.user || !(req.user._id || req.user.id)) {
+    return res.status(401).json({
+      message: 'Authentication required to review builds.',
+      error: 'Authentication required to review builds.',
+    });
+  }
+
   if (!process.env.GEMINI_API_KEY) {
     return res.status(503).json({
-      code: 'MISSING_API_KEY',
-      error: 'GEMINI_API_KEY is not set in server/.env',
+      aiAvailable: false,
+      aiStatus: 'unavailable',
+      message: 'AI review temporarily unavailable — showing hardware checks.',
     });
   }
 
@@ -323,34 +352,39 @@ router.post('/audit', async (req, res) => {
 
     return res.json(payload);
   } catch (error) {
-    if (error?.code === 'ALL_MODELS_BUSY') {
-      const fallbackAudit = buildLocalFallbackAudit(build, compatibility, balance);
-      return res.json({
-        ...fallbackAudit,
-        source: 'LOCAL_FALLBACK',
-        fallbackReason: 'GEMINI API HIGH DEMAND (503) — SHOWING LOCAL DIAGNOSTIC ENGINE',
-      });
-    }
-
-    console.error('AI Audit Error:', error);
-    return res.status(500).json({
-      error: getErrorDetails(error).message || 'Failed to generate AI hardware audit.',
+    console.error('AI Audit Error:', error?.message || error);
+    const isRateLimit = error?.code === 'ALL_MODELS_BUSY' || isRetryableBusyError(error);
+    return res.status(isRateLimit ? 429 : 503).json({
+      aiAvailable: false,
+      aiStatus: isRateLimit ? 'rate_limited' : 'unavailable',
+      message: 'AI review temporarily unavailable — showing hardware checks.',
     });
   }
 });
 
-router.post('/ask', async (req, res) => {
+router.post('/ask', auth, aiReviewLimiter, async (req, res) => {
+  if (!req.user || !(req.user._id || req.user.id)) {
+    return res.status(401).json({
+      message: 'Authentication required to review builds.',
+      error: 'Authentication required to review builds.',
+    });
+  }
+
   if (!process.env.GEMINI_API_KEY) {
     return res.status(503).json({
-      code: 'MISSING_API_KEY',
-      error: 'GEMINI_API_KEY is not set in server/.env',
+      aiAvailable: false,
+      aiStatus: 'unavailable',
+      message: 'AI review temporarily unavailable — showing hardware checks.',
     });
   }
 
   const { build = {}, compatibility = {}, question = '', history = [] } = req.body || {};
-  const trimmedQuestion = String(question || '').trim();
+  if (typeof question !== 'string') {
+    return res.status(400).json({ message: 'Invalid question format.' });
+  }
+  const trimmedQuestion = question.trim();
   if (!trimmedQuestion) {
-    return res.status(400).json({ error: 'Question cannot be empty.' });
+    return res.status(400).json({ message: 'Question cannot be empty.', error: 'Question cannot be empty.' });
   }
 
   try {
@@ -394,16 +428,12 @@ router.post('/ask', async (req, res) => {
       modelUsed,
     });
   } catch (error) {
-    if (error?.code === 'ALL_MODELS_BUSY') {
-      return res.json({
-        answer: buildLocalFallbackAnswer(build, compatibility, trimmedQuestion),
-        source: 'LOCAL_FALLBACK',
-      });
-    }
-
-    console.error('AI Ask Error:', error);
-    return res.status(500).json({
-      error: getErrorDetails(error).message || 'Failed to answer build question.',
+    console.error('AI Ask Error:', error?.message || error);
+    const isRateLimit = error?.code === 'ALL_MODELS_BUSY' || isRetryableBusyError(error);
+    return res.status(isRateLimit ? 429 : 503).json({
+      aiAvailable: false,
+      aiStatus: isRateLimit ? 'rate_limited' : 'unavailable',
+      message: 'AI review temporarily unavailable — showing hardware checks.',
     });
   }
 });

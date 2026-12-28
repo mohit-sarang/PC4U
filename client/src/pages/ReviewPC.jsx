@@ -1,6 +1,21 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { checkBuildCompatibility, analyzeBuildBalance } from '../utils/compatibility.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import {
+  checkBuildCompatibility,
+  analyzeBuildBalance,
+  hasIntegratedGraphics,
+  hasStockCooler,
+} from '../utils/compatibility.js';
+
+const CORE_SLOTS = [
+  { id: 'cpu', label: 'PROCESSOR' },
+  { id: 'mobo', label: 'MOTHERBOARD' },
+  { id: 'ram', label: 'MEMORY' },
+  { id: 'storage', label: 'STORAGE' },
+  { id: 'psu', label: 'POWER SUPPLY' },
+  { id: 'case', label: 'CASE' },
+];
 
 const QUICK_PROMPTS = [
   'Cut ₹20k without losing FPS',
@@ -71,7 +86,7 @@ function buildChecklistRows(build = {}, compat) {
       };
 
   // 4. CPU Cooler
-  const coolerErr = findIssue('cooler', 'mounting conflict');
+  const coolerErr = findIssue('cooler', 'mounting conflict') || findIssue('cooler', 'cpu cooler required');
   const coolerRow = coolerErr
     ? { title: 'CPU Cooler', status: 'error', detail: coolerErr.message }
     : cpu && cooler
@@ -80,11 +95,17 @@ function buildChecklistRows(build = {}, compat) {
         status: 'pass',
         detail: `${cooler.name} supports ${cpu.specs?.socket || cpu.socketType || 'CPU'} mounting.`,
       }
-      : {
-        title: 'CPU Cooler',
-        status: 'pending',
-        detail: 'Select both a processor and cooler to verify bracket support.',
-      };
+      : cpu && !cooler && hasStockCooler(cpu)
+        ? {
+          title: 'CPU Cooler',
+          status: 'pass',
+          detail: `Using included stock cooler with ${cpu.name} (aftermarket cooler optional).`,
+        }
+        : {
+          title: 'CPU Cooler',
+          status: 'pending',
+          detail: 'Select both a processor and cooler to verify bracket support.',
+        };
 
   // 5. Power Supply
   const psuErr = findIssue('psu', 'insufficient power');
@@ -107,20 +128,20 @@ function buildChecklistRows(build = {}, compat) {
         };
 
   // 6. Graphics
-  const gpuWarn = findIssue('gpu', 'dedicated gpu required');
-  const gpuRow = gpuWarn
-    ? { title: 'Graphics', status: 'warning', detail: gpuWarn.message }
+  const gpuErr = findIssue('gpu', 'dedicated gpu required');
+  const gpuRow = gpuErr
+    ? { title: 'Graphics', status: 'error', detail: gpuErr.message }
     : gpu
       ? {
         title: 'Graphics',
         status: 'pass',
         detail: `${gpu.brand} ${gpu.name} provides dedicated display output.`,
       }
-      : cpu?.specs?.integratedGraphics
+      : cpu && hasIntegratedGraphics(cpu)
         ? {
           title: 'Graphics',
           status: 'pass',
-          detail: `${cpu.name} includes integrated graphics output.`,
+          detail: `Using integrated graphics on ${cpu.name} (dedicated GPU optional).`,
         }
         : {
           title: 'Graphics',
@@ -155,6 +176,7 @@ function formatApiError(rawError, fallbackText) {
 
 export default function ReviewPC({ build = {} }) {
   const navigate = useNavigate();
+  const { user, token, authLoading } = useAuth();
 
   const selectedItems = useMemo(
     () => Object.values(build || {}).filter(Boolean),
@@ -182,7 +204,7 @@ export default function ReviewPC({ build = {} }) {
 
   const [auditRecord, setAuditRecord] = useState(null);
   const [auditLoading, setAuditLoading] = useState(false);
-  const [auditError, setAuditError] = useState(null);
+  const [auditFallback, setAuditFallback] = useState(null);
 
   const aiAudit =
     auditRecord && auditRecord.buildKey === currentBuildKey ? auditRecord.data : null;
@@ -193,36 +215,48 @@ export default function ReviewPC({ build = {} }) {
   const [askError, setAskError] = useState(null);
 
   const handleRunAudit = async () => {
+    if (authLoading || !user || !token) return;
     setAuditLoading(true);
-    setAuditError(null);
+    setAuditFallback(null);
     const snapshotKey = currentBuildKey;
 
     try {
       const res = await fetch('http://localhost:5000/api/review-pc/audit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           build,
           compatibility: compat,
           balance,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data?.code === 'MISSING_API_KEY') {
-          throw new Error('AI review is offline — add GEMINI_API_KEY to server/.env and restart the server.');
-        }
-        throw new Error(formatApiError(data?.error, `Request failed (HTTP ${res.status}).`));
+      const data = await res.json().catch(() => ({}));
+      if (data?.aiAvailable === false || res.status === 429 || res.status === 503 || !res.ok) {
+        setAuditFallback({
+          status: data?.aiStatus || (res.status === 429 ? 'rate_limited' : 'unavailable'),
+          message:
+            data?.message ||
+            data?.aiMessage ||
+            'AI review temporarily unavailable — showing hardware checks.',
+        });
+        return;
       }
       setAuditRecord({ buildKey: snapshotKey, data });
-    } catch (err) {
-      setAuditError(formatApiError(err.message, 'Unable to reach the AI review service.'));
+    } catch {
+      setAuditFallback({
+        status: 'unavailable',
+        message: 'AI review temporarily unavailable — showing hardware checks.',
+      });
     } finally {
       setAuditLoading(false);
     }
   };
 
   const submitQuestion = async (rawQuestion) => {
+    if (authLoading || !user || !token) return;
     const trimmed = String(rawQuestion || '').trim();
     if (!trimmed || askLoading) return;
 
@@ -233,7 +267,10 @@ export default function ReviewPC({ build = {} }) {
     try {
       const res = await fetch('http://localhost:5000/api/review-pc/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           build,
           compatibility: compat,
@@ -241,12 +278,12 @@ export default function ReviewPC({ build = {} }) {
           history: qaHistory,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data?.code === 'MISSING_API_KEY') {
-          throw new Error('AI advisor is offline — add GEMINI_API_KEY to server/.env and restart the server.');
-        }
-        throw new Error(formatApiError(data?.error, `Request failed (HTTP ${res.status}).`));
+      const data = await res.json().catch(() => ({}));
+      if (data?.aiAvailable === false || res.status === 429 || res.status === 503 || !res.ok) {
+        throw new Error(
+          data?.message ||
+          formatApiError(data?.error, 'AI review temporarily unavailable — showing hardware checks.')
+        );
       }
       setQaHistory((prev) => [...prev, { question: trimmed, answer: data.answer }]);
     } catch (err) {
@@ -262,19 +299,121 @@ export default function ReviewPC({ build = {} }) {
   };
 
   const psuWattage = build?.psu?.specs?.psuWattage || 0;
+  const filledCoreCount = CORE_SLOTS.filter((slot) => Boolean(build?.[slot.id])).length;
 
-  if (filledCount < 2) {
+  if (authLoading) {
+    return <main className="min-h-screen bg-white" />;
+  }
+
+  if (!user) {
     return (
       <main className="w-full max-w-5xl mx-auto px-6 pt-10 pb-16 bg-white text-black">
-        <div className="border border-black p-10 text-center bg-white">
-          <p className="text-sm text-gray-600 mb-6">
-            Select at least 2 components in Build Space to review your build.
-          </p>
+        <div className="pb-3 mb-6 border-b border-black flex items-baseline justify-between gap-4">
+          <h1 className="text-lg font-black uppercase tracking-normal text-black">
+            REVIEW PC
+          </h1>
+          <span className="text-xs font-mono uppercase text-gray-500">
+            SIGN IN REQUIRED
+          </span>
+        </div>
+
+        <p className="text-sm font-medium text-black mb-8">
+          Sign in to run compatibility checks, power analysis, and AI review on your build. Your selected components will stay intact.
+        </p>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <button
+            type="button"
             onClick={() => navigate('/')}
-            className="bg-white text-black border border-black px-6 py-3 text-xs font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-colors cursor-pointer"
+            className="h-10 px-6 bg-white text-gray-600 border border-gray-300 text-xs font-bold uppercase tracking-normal hover:border-black hover:text-black transition-colors cursor-pointer"
           >
-            GO TO BUILD SPACE
+            RETURN TO BUILD SPACE
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigate('/login', {
+                state: {
+                  from: { pathname: '/review' },
+                  message: 'Sign in to review your build.',
+                },
+              })
+            }
+            className="h-10 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-normal hover:bg-black hover:text-white transition-colors cursor-pointer"
+          >
+            SIGN IN
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (filledCoreCount < 6) {
+    return (
+      <main className="w-full max-w-5xl mx-auto px-6 pt-10 pb-16 bg-white text-black">
+        <div className="pb-3 mb-6 border-b border-black flex items-baseline justify-between gap-4">
+          <h1 className="text-lg font-black uppercase tracking-normal text-black">
+            COMPLETE YOUR CORE BUILD
+          </h1>
+          <span className="text-xs font-mono uppercase text-gray-500 tabular-nums">
+            {filledCoreCount} / 6 CORE PARTS
+          </span>
+        </div>
+
+        <p className="text-sm font-medium text-black mb-6 ">
+          Select all 6 core components to run a full compatibility, balance, and power review. Graphics card and cooling are optional.
+        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+          {CORE_SLOTS.map((slot) => {
+            const part = build?.[slot.id];
+            if (part) {
+              return (
+                <div
+                  key={slot.id}
+                  className="border border-black bg-white p-3 flex flex-col justify-between min-w-0"
+                >
+                  <span className="text-[10px] font-bold uppercase text-gray-400 truncate">
+                    {slot.label}
+                  </span>
+                  <div className="mt-2 flex items-center justify-between gap-2 min-w-0">
+                    <span
+                      title={part.name}
+                      className="text-xs font-bold uppercase text-black truncate"
+                    >
+                      {part.name}
+                    </span>
+                    <span className="text-xs font-bold text-black shrink-0">✓</span>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={slot.id}
+                type="button"
+                onClick={() => navigate(`/select/${slot.id}`)}
+                className="border border-gray-300 hover:border-black bg-white p-3 flex flex-col justify-between text-left transition-colors cursor-pointer min-w-0"
+              >
+                <span className="text-[10px] font-bold uppercase text-gray-400 truncate">
+                  {slot.label}
+                </span>
+                <span className="mt-2 text-xs font-mono uppercase text-gray-400">
+                  MISSING
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="h-10 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-normal hover:bg-black hover:text-white transition-colors cursor-pointer"
+          >
+            RETURN TO BUILD SPACE
           </button>
         </div>
       </main>
@@ -282,7 +421,7 @@ export default function ReviewPC({ build = {} }) {
   }
 
   return (
-    <main className="w-full max-w-5xl mx-auto px-6 pt-10 pb-16 bg-white text-black">
+    <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10 pb-16 bg-white text-black">
       {/* PAGE HEADER (2 LINES LEFT, 2 LINES RIGHT) */}
       <header className="flex flex-wrap justify-between items-end gap-4 pb-5 mb-6 border-b border-black">
         <div className="flex flex-col gap-1.5">
@@ -362,19 +501,19 @@ export default function ReviewPC({ build = {} }) {
             </span>
           </div>
 
-          <div className="divide-y divide-gray-200 px-6">
+          <div className="divide-y divide-gray-200 px-4 sm:px-6">
             {checklist.map((row) => {
               const marker = STATUS_SYMBOL[row.status];
               return (
                 <div
                   key={row.title}
-                  className="flex items-center justify-between gap-6 py-4"
+                  className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-6 py-4"
                 >
-                  <div className="flex flex-col min-w-0">
+                  <div className="flex flex-col min-w-0 flex-1">
                     <span className="text-sm font-bold text-black">
                       {row.title}
                     </span>
-                    <p className="text-sm text-gray-500 leading-relaxed mt-0.5">
+                    <p className="text-sm text-gray-500 leading-relaxed mt-0.5 break-words">
                       {row.detail}
                     </p>
                   </div>
@@ -453,15 +592,18 @@ export default function ReviewPC({ build = {} }) {
               <p className="text-sm text-gray-500 animate-pulse">
                 Analyzing your build...
               </p>
-            ) : auditError ? (
-              <div className="text-sm text-gray-700 flex flex-wrap items-center gap-3">
-                <span>{auditError}</span>
-                <button
-                  onClick={handleRunAudit}
-                  className="underline text-black font-medium cursor-pointer"
-                >
-                  Try again
-                </button>
+            ) : auditFallback ? (
+              <div className="border border-gray-300 bg-white px-4 py-3 text-xs font-mono text-gray-600 flex flex-wrap items-center justify-between gap-3">
+                <span>▲ {auditFallback.message}</span>
+                {auditFallback.status === 'unavailable' && (
+                  <button
+                    type="button"
+                    onClick={handleRunAudit}
+                    className="text-[11px] font-bold uppercase text-black underline cursor-pointer"
+                  >
+                    RETRY
+                  </button>
+                )}
               </div>
             ) : aiAudit ? (
               <div>
@@ -549,15 +691,15 @@ export default function ReviewPC({ build = {} }) {
             </h2>
           </div>
 
-          <div className="p-6">
-            <div className="flex flex-wrap gap-2 mb-5">
+          <div className="p-4 sm:p-6">
+            <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-5">
               {QUICK_PROMPTS.map((chip) => (
                 <button
                   key={chip}
                   type="button"
                   disabled={askLoading}
                   onClick={() => submitQuestion(chip)}
-                  className="border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-black hover:text-black transition-colors cursor-pointer disabled:opacity-50"
+                  className="border border-gray-300 bg-white px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium text-gray-700 hover:border-black hover:text-black transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {chip}
                 </button>
@@ -585,18 +727,18 @@ export default function ReviewPC({ build = {} }) {
               </p>
             )}
 
-            <form onSubmit={handleAskSubmit} className="flex gap-3">
+            <form onSubmit={handleAskSubmit} className="flex flex-col sm:flex-row gap-3">
               <input
                 type="text"
                 value={questionInput}
                 onChange={(e) => setQuestionInput(e.target.value)}
                 placeholder="Ask about performance, thermals, or part swaps..."
-                className="flex-1 border border-black px-4 h-11 text-sm text-black placeholder:text-gray-400 focus:outline-none bg-white"
+                className="w-full sm:flex-1 border border-black px-4 h-11 text-sm text-black placeholder:text-gray-400 focus:outline-none bg-white min-w-0"
               />
               <button
                 type="submit"
                 disabled={askLoading || !questionInput.trim()}
-                className="h-11 px-7 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+                className="w-full sm:w-auto h-11 px-7 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer disabled:opacity-40"
               >
                 {askLoading ? 'ASKING...' : 'ASK'}
               </button>
@@ -605,10 +747,10 @@ export default function ReviewPC({ build = {} }) {
         </section>
 
         {/* BOTTOM ACTION BAR */}
-        <div className="flex flex-wrap justify-between items-center gap-4 pt-2">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-4 pt-2">
           <button
             onClick={() => navigate('/')}
-            className="group inline-flex items-center gap-2 h-11 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
+            className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -629,7 +771,7 @@ export default function ReviewPC({ build = {} }) {
 
           <button
             onClick={() => navigate('/cart')}
-            className="h-11 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center h-11 px-6 bg-white text-black border border-black text-xs font-black uppercase tracking-wider hover:bg-black hover:text-white transition-colors cursor-pointer"
           >
             PROCEED TO CART
           </button>

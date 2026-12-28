@@ -1,4 +1,8 @@
 node_modules/
+dist/
 .env
+.env.local
+.env.*.local
+server/.env
 routine
 Untitled-1.psd

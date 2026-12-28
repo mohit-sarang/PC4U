@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
+import PartImage from '../components/PartImage.jsx';
 
 const SPEC_LABELS = {
   memoryType: 'MEMORY TYPE',
@@ -137,10 +138,10 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
   const specEntries = Object.entries(buildFallbackSpecs(item));
 
   return (
-    <main className="w-full flex-grow px-8 lg:px-12 mt-8 pb-12 relative bg-white text-black">
+    <main className="w-full flex-grow px-4 sm:px-8 lg:px-12 mt-8 pb-12 relative bg-white text-black">
 
       {/* DIRECTORY BREADCRUMB STRIP (EXACT MATCH WITH SELECTION PAGE) */}
-      <div className="w-full flex items-center mb-8 border-b border-gray-300 pb-4 gap-3 uppercase tracking-tighter">
+      <div className="w-full flex flex-wrap items-center mb-8 border-b border-gray-300 pb-4 gap-3 uppercase tracking-tighter">
         <button
           onClick={() => navigate('/')}
           className="text-xl md:text-2xl font-bold text-gray-500 hover:text-black transition-colors cursor-pointer shrink-0"
@@ -172,19 +173,12 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 items-stretch">
 
         {/* LEFT: IMAGE FRAME */}
-        <div className="border border-black bg-white w-full min-h-[440px] md:min-h-[480px] h-full flex items-center justify-center p-8">
-          {item.imageURL ? (
-            <img
-              src={item.imageURL}
-              alt={item.name}
-              className="max-h-[420px] w-full object-contain transition-transform duration-300 hover:scale-105"
-            />
-          ) : (
-            <span className="text-xs text-gray-400 uppercase tracking-widest text-center font-bold">
-              TRANSPARENT_RENDER.PNG<br />
-              <span className="text-[10px]">[ DATA MISSING ]</span>
-            </span>
-          )}
+        <div className="border border-black bg-white w-full min-h-[280px] sm:min-h-[400px] md:min-h-[480px] h-full flex items-center justify-center p-6 sm:p-8">
+          <PartImage
+            src={item.imageURL}
+            alt={item.name}
+            className="max-h-[420px] w-full object-contain transition-transform duration-300 hover:scale-105"
+          />
         </div>
 
         {/* RIGHT: DETAILS + FLUSH BOTTOM ACTION BUTTON */}
@@ -201,8 +195,8 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
             </div>
 
             {/* Price Row */}
-            <div className="py-4 border-b border-black flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-widest text-gray-500 font-sans">
+            <div className="py-4 border-b border-gray-200 flex items-center justify-between">
+              <span className="text-xs font-black uppercase text-black font-sans">
                 PRICE
               </span>
               <span className="text-2xl font-black tabular-nums text-black">
@@ -212,7 +206,7 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
 
             {/* Open Specifications List */}
             <div className="mt-6">
-              <h4 className="text-xs font-black uppercase tracking-[0.12em] text-black pb-2.5 border-b border-gray-200">
+              <h4 className="text-xs font-black uppercase text-black pb-2.5 border-b border-gray-200">
                 SPECIFICATIONS
               </h4>
 
@@ -220,7 +214,7 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
                 <ul className="divide-y divide-gray-200 border-b border-gray-200">
                   {specEntries.map(([key, value]) => (
                     <li key={key} className="py-2.5 flex items-center justify-between gap-4">
-                      <span className="text-xs font-bold uppercase tracking-wider text-gray-500 font-sans">
+                      <span className="text-xs font-bold uppercase text-gray-500 font-sans">
                         {formatSpecLabel(key)}
                       </span>
                       <span className="text-xs md:text-sm font-bold uppercase text-black text-right tabular-nums">
@@ -249,7 +243,7 @@ export default function ProductDetailsPage({ build = {}, setBuild }) {
             ) : (
               <button
                 onClick={handleEquip}
-                className="w-full h-12 bg-black text-white border border-black text-xs font-black uppercase tracking-[0.2em] hover:bg-gray-900 transition-colors cursor-pointer"
+                className="w-full h-12 bg-black text-white border border-black text-md font-black uppercase tracking-[0.1em] hover:bg-gray-900 transition-colors cursor-pointer"
               >
                 ADD TO CART
               </button>

@@ -2,9 +2,17 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants';
 import { checkBuildCompatibility } from '../utils/compatibility.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import PartImage from '../components/PartImage.jsx';
+
+const getFirstName = (fullName) => {
+  if (!fullName || typeof fullName !== 'string') return '';
+  return fullName.trim().split(/\s+/)[0] || '';
+};
 
 export default function BuildSpace({ build, setBuild }) {
-  const userName = "Mohit";
+  const { user } = useAuth();
+  const firstName = getFirstName(user?.name);
   const navigate = useNavigate();
 
   const { issuesBySlot } = useMemo(() => checkBuildCompatibility(build), [build]);
@@ -20,17 +28,17 @@ export default function BuildSpace({ build, setBuild }) {
   };
 
   return (
-    <main className="w-full flex-grow pb-32 bg-white text-black flex flex-col items-center">
+    <main className="w-full flex-grow pb-[37px] bg-white text-black flex flex-col items-center">
       {/* Container matching image reference */}
-      <div className="w-full max-w-5xl mx-auto px-6 md:px-8 mt-12 mb-8 text-left">
-        <h1 className="text-4xl md:text-5xl font-black tracking-tight text-black flex items-baseline gap-3">
-          <span className="uppercase whitespace-nowrap">{userName}!</span>
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 md:px-8 mt-8 sm:mt-12 mb-6 sm:mb-8 text-left">
+        <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-black flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          {firstName && <span className="uppercase whitespace-nowrap">{firstName}!</span>}
           <span className="font-light normal-case">Let’s Build a PC4U</span>
         </h1>
       </div>
 
       {/* COMPONENT DIRECTORY LIST */}
-      <div className="w-full max-w-5xl mx-auto px-6 md:px-8 flex flex-col">
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 md:px-8 flex flex-col">
         <div className="w-full border-t border-black">
           {BUILD_SLOTS.map((slot) => {
             const isSelected = build[slot.id];
@@ -56,50 +64,46 @@ export default function BuildSpace({ build, setBuild }) {
                   /* ======================================= */
                   /* ITEM SELECTED STATE (MATCHING REFERENCE)*/
                   /* ======================================= */
-                  <div className="w-full flex items-center justify-between gap-6">
+                  <div className="w-full flex items-center justify-between gap-3 sm:gap-6">
                     {/* Left: Square Thumbnail & 3-Tier Typography */}
-                    <div className="flex items-center gap-6 md:gap-8">
+                    <div className="flex items-center gap-3 sm:gap-6 md:gap-8 min-w-0 flex-1">
                       {/* Crisp Square Image Box */}
-                      <div className="w-28 h-28 md:w-32 md:h-32 bg-white flex items-center justify-center p-3 md:p-4 border border-black shrink-0 transition-transform duration-200 group-hover:scale-105">
-                        {build[slot.id].imageURL ? (
-                          <img 
-                            src={build[slot.id].imageURL} 
-                            alt={build[slot.id].name} 
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <span className="text-xs font-black text-black">N/A</span>
-                        )}
+                      <div className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 bg-white flex items-center justify-center p-2.5 sm:p-3 md:p-4 border border-black shrink-0 transition-transform duration-200 group-hover:scale-105">
+                        <PartImage
+                          src={build[slot.id].imageURL}
+                          alt={build[slot.id].name}
+                          className="w-full h-full object-contain"
+                        />
                       </div>
 
                       {/* 3-Tier Typography Stack */}
-                      <div className="flex flex-col justify-center">
+                      <div className="flex flex-col justify-center min-w-0">
                         {/* 1. Category Label */}
-                        <span className="text-xs md:text-sm font-bold text-gray-400 uppercase tracking-wider leading-none">
+                        <span className="text-[11px] sm:text-xs md:text-sm font-bold text-gray-400 uppercase tracking-wider leading-none">
                           {slotLabel}
                         </span>
 
                         {/* 2. Brand Name */}
-                        <span className="text-2xl md:text-3xl font-black text-black leading-tight mt-1.5 capitalize">
+                        <span className="text-lg sm:text-2xl md:text-3xl font-black text-black leading-tight mt-1 sm:mt-1.5 capitalize truncate">
                           {build[slot.id].brand}
                         </span>
 
                         {/* 3. Model Name */}
-                        <span className="text-2xl md:text-3xl font-black text-black uppercase leading-tight mt-0.5">
+                        <span className="text-lg sm:text-2xl md:text-3xl font-black text-black uppercase leading-tight mt-0.5 break-words">
                           {build[slot.id].name}
                         </span>
                       </div>
                     </div>
 
                     {/* Right: Price & Trash Can Icon */}
-                    <div className="flex items-center gap-6 md:gap-8 shrink-0 ml-auto">
-                      <span className="text-xl md:text-2xl font-black tracking-tight text-black">
+                    <div className="flex items-center gap-3 sm:gap-6 md:gap-8 shrink-0 ml-auto">
+                      <span className="text-base sm:text-xl md:text-2xl font-black tracking-tight text-black tabular-nums">
                         ₹{build[slot.id].price.toLocaleString('en-IN')}
                       </span>
                       <button 
                         onClick={(e) => handleRemove(e, slot.id)}
                         title="Remove component"
-                        className="text-black hover:text-red-600 transition-all duration-200 p-1 hover:scale-110 active:scale-95 cursor-pointer"
+                        className="text-black hover:text-red-600 transition-all duration-200 p-2 -mr-1 hover:scale-110 active:scale-95 cursor-pointer"
                       >
                         <svg className="w-5 h-5 md:w-6 md:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M3 6h18" />

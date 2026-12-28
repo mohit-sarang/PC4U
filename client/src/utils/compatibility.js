@@ -6,6 +6,59 @@ const SLOT_ALIASES = {
   cooling: 'cooler',
 };
 
+export function hasIntegratedGraphics(cpu) {
+  if (!cpu) return false;
+  const explicit =
+    cpu.specs?.integratedGraphics ??
+    cpu.specs?.hasIntegratedGraphics ??
+    cpu.specs?.igpu;
+  if (typeof explicit === 'boolean') return explicit;
+
+  const name = String(cpu.name || '').toUpperCase();
+  const brand = String(cpu.brand || '').toUpperCase();
+
+  if (brand === 'INTEL' || name.includes('CORE I') || name.includes('PENTIUM') || name.includes('CELERON')) {
+    if (/\b\d{4,5}K?F\b/.test(name)) return false;
+    return true;
+  }
+
+  if (brand === 'AMD' || name.includes('RYZEN')) {
+    const match = name.match(/\b(\d{4})([A-Z0-9]*)\b/);
+    if (match) {
+      const series = Math.floor(Number(match[1]) / 1000);
+      const suffix = match[2] || '';
+      if (series >= 7) {
+        return !suffix.includes('F');
+      }
+      if (series >= 1 && series <= 5) {
+        return suffix.includes('G');
+      }
+    }
+  }
+
+  return false;
+}
+
+export function hasStockCooler(cpu) {
+  if (!cpu) return false;
+  const explicit = cpu.specs?.includesCooler ?? cpu.specs?.stockCooler;
+  if (typeof explicit === 'boolean') return explicit;
+
+  const name = String(cpu.name || '').toUpperCase();
+  const tdp = cpu.tdp ?? cpu.wattage ?? 0;
+
+  // Intel K / KF / KS series do not include a stock cooler
+  if (/\b\d{4,5}K[FS]?\b/.test(name)) return false;
+
+  // AMD 5600X includes Wraith Stealth; other X / XT / X3D chips do not
+  if (name.includes('5600X')) return true;
+  if (/\b\d{4}(X|XT|X3D)\b/.test(name)) return false;
+
+  if (tdp >= 105) return false;
+
+  return true;
+}
+
 export function normalizeSlotId(slotId) {
   if (!slotId) return slotId;
   const key = String(slotId).toLowerCase();
@@ -75,7 +128,7 @@ export function checkBuildCompatibility(rawBuild = {}) {
     );
   }
 
-  // 4. CPU <-> Cooling Socket
+  // 4. CPU <-> Cooling Socket & Stock Cooler Requirement
   if (
     cpu?.specs?.socket &&
     Array.isArray(cooler?.specs?.supportedSockets) &&
@@ -85,6 +138,12 @@ export function checkBuildCompatibility(rawBuild = {}) {
       ['cooler'],
       'error',
       `Mounting conflict: ${cooler.name} does not support ${cpu.specs.socket}.`
+    );
+  } else if (cpu && !cooler && !hasStockCooler(cpu)) {
+    addIssue(
+      ['cooler'],
+      'error',
+      `CPU cooler required: ${cpu.name} does not include a stock cooler.`
     );
   }
 
@@ -111,11 +170,11 @@ export function checkBuildCompatibility(rawBuild = {}) {
     }
   }
 
-  // 6. No Integrated Graphics
-  if (cpu?.specs?.integratedGraphics === false && !gpu) {
+  // 6. Dedicated GPU Requirement
+  if (cpu && !gpu && !hasIntegratedGraphics(cpu)) {
     addIssue(
       ['gpu'],
-      'warning',
+      'error',
       `Dedicated GPU required: ${cpu.name} has no integrated graphics.`
     );
   }

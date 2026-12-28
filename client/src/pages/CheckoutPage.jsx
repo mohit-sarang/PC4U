@@ -1,32 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { BUILD_SLOTS } from '../data/constants.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useBuild } from '../context/BuildContext.jsx';
-
-function readFallbackBuild() {
-  try {
-    const rawBuild = localStorage.getItem('pc4u_build');
-    if (rawBuild) {
-      const parsedBuild = JSON.parse(rawBuild);
-      if (parsedBuild && typeof parsedBuild === 'object' && !Array.isArray(parsedBuild)) {
-        if (Object.values(parsedBuild).some(Boolean)) {
-          return { buildMap: parsedBuild, listFallback: null };
-        }
-      }
-    }
-    const rawCart = localStorage.getItem('pc4u_cart');
-    if (rawCart) {
-      const parsedCart = JSON.parse(rawCart);
-      if (Array.isArray(parsedCart)) {
-        return { buildMap: null, listFallback: parsedCart.filter(Boolean) };
-      }
-    }
-  } catch {
-    // Ignore localStorage parse errors
-  }
-  return { buildMap: {}, listFallback: null };
-}
+import {
+  normalizeInitialPhone,
+  sanitizePinCode,
+  maskPhoneInput,
+  maskPinCodeInput,
+  maskLettersOnlyInput,
+  validateFullName,
+  validateEmail,
+  validatePhone,
+  validatePinCode,
+  validateStreet,
+  validateCityOrState,
+} from '../utils/validation.js';
 
 function getOrderedItems(build) {
   if (build && Object.values(build).some(Boolean)) {
@@ -35,19 +24,7 @@ function getOrderedItems(build) {
       item: build[slot.id],
     })).filter((entry) => Boolean(entry.item));
   }
-
-  const { buildMap, listFallback } = readFallbackBuild();
-  if (buildMap) {
-    return BUILD_SLOTS.map((slot) => ({
-      slotName: slot.name,
-      item: buildMap[slot.id],
-    })).filter((entry) => Boolean(entry.item));
-  }
-
-  return (listFallback || []).map((item) => ({
-    slotName: item.category || item.brand || 'COMPONENT',
-    item,
-  }));
+  return [];
 }
 
 function generateGuestTrackingId() {
@@ -72,34 +49,42 @@ const PAYMENT_METHODS = [
 ];
 
 const LABEL_CLASS = 'block text-[11px] font-bold uppercase tracking-normal text-gray-500 mb-1';
-const INPUT_CLASS =
-  'w-full h-11 px-3.5 border border-gray-300 focus:border-black bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none transition-colors';
 
 export default function CheckoutPage({ build }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, token, isAuthenticated } = useAuth();
-  const { clearBuild } = useBuild();
+  const { user, token, isAuthenticated, authLoading } = useAuth();
+  const { clearBuild, loadSavedBuild } = useBuild();
   const isFromPrebuilts = location.state?.from === 'prebuilts';
+  const applyPreBuilt = location.state?.applyPreBuilt;
+  const appliedRef = useRef(false);
+
+  useEffect(() => {
+    if (authLoading || !user || !applyPreBuilt || appliedRef.current) return;
+    appliedRef.current = true;
+    loadSavedBuild(applyPreBuilt);
+    navigate('/checkout', { replace: true, state: null });
+  }, [authLoading, user, applyPreBuilt, loadSavedBuild, navigate]);
 
   const [formData, setFormData] = useState(() => ({
     name: user?.name || '',
     email: user?.email || '',
-    phone: user?.phone || '',
-    pincode: user?.address?.pinCode || '',
+    phone: normalizeInitialPhone(user?.phone || ''),
+    pincode: sanitizePinCode(user?.address?.pinCode || ''),
     address: user?.address?.street || '',
     city: user?.address?.city || '',
     state: user?.address?.state || '',
     paymentMethod: 'upi',
   }));
   const [completedOrder, setCompletedOrder] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const orderedItems = getOrderedItems(build);
   const itemCount = orderedItems.length;
   const computedTotal = orderedItems.reduce((sum, entry) => sum + (entry.item?.price || 0), 0);
-  const gstAmount = Math.round(computedTotal * 0.18);
+  const gstAmount = Math.round(computedTotal - computedTotal / 1.18);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -115,19 +100,35 @@ export default function CheckoutPage({ build }) {
       pinCode: formData.pincode.trim(),
     };
 
-    if (
-      !shipping.fullName ||
-      !shipping.email ||
-      !shipping.phone ||
-      !shipping.street ||
-      !shipping.city ||
-      !shipping.state ||
-      !shipping.pinCode
-    ) {
-      setFormError('Complete all required shipping fields before placing your order.');
+    const nextErrors = {};
+    const nameErr = validateFullName(shipping.fullName);
+    if (nameErr) nextErrors.fullName = nameErr;
+
+    const emailErr = validateEmail(shipping.email);
+    if (emailErr) nextErrors.email = emailErr;
+
+    const phoneErr = validatePhone(shipping.phone, { required: true });
+    if (phoneErr) nextErrors.phone = phoneErr;
+
+    const pinErr = validatePinCode(shipping.pinCode, { required: true });
+    if (pinErr) nextErrors.pinCode = pinErr;
+
+    const streetErr = validateStreet(shipping.street, { required: true });
+    if (streetErr) nextErrors.street = streetErr;
+
+    const cityErr = validateCityOrState(shipping.city, 'City', { required: true });
+    if (cityErr) nextErrors.city = cityErr;
+
+    const stateErr = validateCityOrState(shipping.state, 'State', { required: true });
+    if (stateErr) nextErrors.state = stateErr;
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setFormError('Please fix the highlighted shipping fields.');
       return;
     }
 
+    setFieldErrors({});
     setFormError('');
     setIsSubmitting(true);
 
@@ -157,7 +158,10 @@ export default function CheckoutPage({ build }) {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data?.error || 'Failed to place order.');
+          if (data?.errors) {
+            setFieldErrors(data.errors);
+          }
+          throw new Error(data?.message || data?.error || 'Failed to place order.');
         }
 
         setCompletedOrder({
@@ -189,7 +193,7 @@ export default function CheckoutPage({ build }) {
   };
 
   return (
-    <main className="w-full px-8 lg:px-12 md:h-[calc(100vh-64px)] md:overflow-hidden flex flex-col pt-5 pb-6 text-black bg-white">
+    <main className="w-full px-4 sm:px-8 lg:px-12 md:h-[calc(100vh-64px)] md:overflow-hidden flex flex-col pt-5 pb-6 text-black bg-white">
       {/* COMPACT BREADCRUMB */}
       <div className="w-full flex items-center pb-3 mb-5 border-b border-gray-200 gap-3 uppercase tracking-tighter shrink-0">
         {isFromPrebuilts ? (
@@ -244,19 +248,30 @@ export default function CheckoutPage({ build }) {
               </h2>
             </div>
 
-            <div className="flex-1 px-6 py-6 flex flex-col justify-between gap-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="flex-1 px-6 py-6 flex flex-col justify-between gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="checkout-name" className={LABEL_CLASS}>FULL NAME</label>
                   <input
                     id="checkout-name"
                     type="text"
-                    required
-                    placeholder="Mohit Sarang"
+                    maxLength={60}
+                    placeholder="Enter your full name"
                     value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className={INPUT_CLASS}
+                    onChange={(e) => {
+                      const { value, warning } = maskLettersOnlyInput(e.target.value);
+                      setFormData({ ...formData, name: value });
+                      setFieldErrors((p) => ({ ...p, fullName: warning }));
+                    }}
+                    onBlur={() => {
+                      const err = validateFullName(formData.name);
+                      setFieldErrors((p) => ({ ...p, fullName: err }));
+                    }}
+                    className={`w-full h-11 px-3.5 border ${fieldErrors.fullName ? 'border-black' : 'border-gray-300 focus:border-black'} bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none transition-colors`}
                   />
+                  {fieldErrors.fullName && (
+                    <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.fullName}</p>
+                  )}
                 </div>
 
                 <div>
@@ -264,27 +279,52 @@ export default function CheckoutPage({ build }) {
                   <input
                     id="checkout-email"
                     type="email"
-                    required
-                    placeholder="name@example.com"
+                    placeholder="Enter your email address"
                     value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className={INPUT_CLASS}
+                    onChange={(e) => {
+                      setFormData({ ...formData, email: e.target.value });
+                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+                    }}
+                    onBlur={() => {
+                      const err = validateEmail(formData.email);
+                      setFieldErrors((p) => ({ ...p, email: err }));
+                    }}
+                    className={`w-full h-11 px-3.5 border ${fieldErrors.email ? 'border-black' : 'border-gray-300 focus:border-black'} bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none transition-colors`}
                   />
+                  {fieldErrors.email && (
+                    <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.email}</p>
+                  )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="checkout-phone" className={LABEL_CLASS}>PHONE NUMBER</label>
-                  <input
-                    id="checkout-phone"
-                    type="tel"
-                    required
-                    placeholder="+91 98765 43210"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
+                  <div className={`flex items-center h-11 border ${fieldErrors.phone ? 'border-black' : 'border-gray-300 focus-within:border-black'} bg-white transition-colors`}>
+                    <span className="border-r border-gray-200 px-3 h-full flex items-center text-xs font-mono font-bold text-gray-500 select-none">
+                      +91
+                    </span>
+                    <input
+                      id="checkout-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="10-digit mobile number"
+                      value={formData.phone}
+                      onChange={(e) => {
+                        const { value, warning } = maskPhoneInput(e.target.value);
+                        setFormData({ ...formData, phone: value });
+                        setFieldErrors((p) => ({ ...p, phone: warning }));
+                      }}
+                      onBlur={() => {
+                        const err = validatePhone(formData.phone, { required: true });
+                        setFieldErrors((p) => ({ ...p, phone: err }));
+                      }}
+                      className="w-full h-full px-3 bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none"
+                    />
+                  </div>
+                  {fieldErrors.phone && (
+                    <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.phone}</p>
+                  )}
                 </div>
 
                 <div>
@@ -292,12 +332,23 @@ export default function CheckoutPage({ build }) {
                   <input
                     id="checkout-pin"
                     type="text"
-                    required
-                    placeholder="110001"
+                    inputMode="numeric"
+                    placeholder="6-digit PIN code"
                     value={formData.pincode}
-                    onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
-                    className={INPUT_CLASS}
+                    onChange={(e) => {
+                      const { value, warning } = maskPinCodeInput(e.target.value);
+                      setFormData({ ...formData, pincode: value });
+                      setFieldErrors((p) => ({ ...p, pinCode: warning }));
+                    }}
+                    onBlur={() => {
+                      const err = validatePinCode(formData.pincode, { required: true });
+                      setFieldErrors((p) => ({ ...p, pinCode: err }));
+                    }}
+                    className={`w-full h-11 px-3.5 border ${fieldErrors.pinCode ? 'border-black' : 'border-gray-300 focus:border-black'} bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none transition-colors`}
                   />
+                  {fieldErrors.pinCode && (
+                    <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.pinCode}</p>
+                  )}
                 </div>
               </div>
 
@@ -306,26 +357,47 @@ export default function CheckoutPage({ build }) {
                 <textarea
                   id="checkout-address"
                   rows={2}
-                  required
-                  placeholder="House / Flat No., Street, Locality"
+                  maxLength={200}
+                  placeholder="House no., building, street, area"
                   value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full h-20 px-3.5 py-2.5 border border-gray-300 focus:border-black bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none resize-none transition-colors"
+                  onChange={(e) => {
+                    setFormData({ ...formData, address: e.target.value });
+                    if (fieldErrors.street) setFieldErrors((p) => ({ ...p, street: '' }));
+                  }}
+                  onBlur={() => {
+                    const err = validateStreet(formData.address, { required: true });
+                    setFieldErrors((p) => ({ ...p, street: err }));
+                  }}
+                  className={`w-full h-20 px-3.5 py-2.5 border ${fieldErrors.street ? 'border-black' : 'border-gray-300 focus:border-black'} bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none resize-none transition-colors`}
                 />
+                {fieldErrors.street && (
+                  <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.street}</p>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="checkout-city" className={LABEL_CLASS}>CITY</label>
                   <input
                     id="checkout-city"
                     type="text"
-                    required
-                    placeholder="New Delhi"
+                    maxLength={50}
+                    placeholder="Enter city"
                     value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    className={INPUT_CLASS}
+                    onChange={(e) => {
+                      const { value, warning } = maskLettersOnlyInput(e.target.value);
+                      setFormData({ ...formData, city: value });
+                      setFieldErrors((p) => ({ ...p, city: warning }));
+                    }}
+                    onBlur={() => {
+                      const err = validateCityOrState(formData.city, 'City', { required: true });
+                      setFieldErrors((p) => ({ ...p, city: err }));
+                    }}
+                    className={`w-full h-11 px-3.5 border ${fieldErrors.city ? 'border-black' : 'border-gray-300 focus:border-black'} bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none transition-colors`}
                   />
+                  {fieldErrors.city && (
+                    <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.city}</p>
+                  )}
                 </div>
 
                 <div>
@@ -333,12 +405,23 @@ export default function CheckoutPage({ build }) {
                   <input
                     id="checkout-state"
                     type="text"
-                    required
-                    placeholder="Delhi"
+                    maxLength={50}
+                    placeholder="Enter state"
                     value={formData.state}
-                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                    className={INPUT_CLASS}
+                    onChange={(e) => {
+                      const { value, warning } = maskLettersOnlyInput(e.target.value);
+                      setFormData({ ...formData, state: value });
+                      setFieldErrors((p) => ({ ...p, state: warning }));
+                    }}
+                    onBlur={() => {
+                      const err = validateCityOrState(formData.state, 'State', { required: true });
+                      setFieldErrors((p) => ({ ...p, state: err }));
+                    }}
+                    className={`w-full h-11 px-3.5 border ${fieldErrors.state ? 'border-black' : 'border-gray-300 focus:border-black'} bg-white text-sm font-medium text-black placeholder:text-gray-400 focus:outline-none transition-colors`}
                   />
+                  {fieldErrors.state && (
+                    <p className="mt-0.5 text-[10px] leading-tight font-mono text-black">▲ {fieldErrors.state}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -360,9 +443,8 @@ export default function CheckoutPage({ build }) {
                     key={method.id}
                     type="button"
                     onClick={() => setFormData({ ...formData, paymentMethod: method.id })}
-                    className={`w-full px-5 py-5 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors hover:bg-gray-50 sm:odd:border-r border-gray-200 sm:[&:nth-child(-n+2)]:border-b ${
-                      isSelected ? 'bg-gray-50' : 'bg-white'
-                    }`}
+                    className={`w-full px-5 py-5 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors hover:bg-gray-50 sm:odd:border-r border-gray-200 sm:[&:nth-child(-n+2)]:border-b ${isSelected ? 'bg-gray-50' : 'bg-white'
+                      }`}
                   >
                     <div>
                       <span className="block text-xs md:text-sm font-bold uppercase tracking-normal text-black">
